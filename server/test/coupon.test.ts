@@ -12,7 +12,7 @@ const probs = pickProbs(1.6, 1.1, -0.06, base, 0.75);
 const close = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-6, `${a} ${b}`);
 test('olasılıklar tutarlı: tamamlayanların toplamı 1, üst çizgileri azalan', () => {
   const p = probs as Record<string, number>;
-  close(p.ms1! + p.msx! + p.ms2!, 1); close(p.iy1! + p.iyx! + p.iy2!, 1); close(p.cs1x!, p.ms1! + p.msx!);
+  close(p.ms1! + p.msx! + p.ms2!, 1); close(p.iy1! + p.iyx! + p.iy2!, 1); close(p.cs1x!, p.ms1! + p.msx!); close(p.iyc1x!, p.iy1! + p.iyx!); close(p.iycx2!, p.iyx! + p.iy2!);
   for (const n of ['1', '2', '3']) close(p[`u${n}5`]! + p[`a${n}5`]!, 1);
   close(PICKS.filter((x) => x.id.startsWith('im')).reduce((t, x) => t + p[x.id]!, 0), 1);
   assert.ok(p.u15! > p.u25! && p.u25! > p.u35! && p.u15! > p.iyu15! && p.e05! > p.e15!);

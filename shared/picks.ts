@@ -25,7 +25,7 @@ export const PICKS: PickDef[] = [
   ...['1', 'X', '2'].flatMap((x) => ['1', 'X', '2'].map((y) =>
     def('İlk yarı / maç sonucu', `im${x}${y}`, `İY ${x} / MS ${y}`, (h, a, i, j) => sign(i, j) === x && sign(h, a) === y, { half: true }))),
   ...([['1x', '1 veya X'], ['12', '1 veya 2'], ['x2', 'X veya 2']] as const).map(([k, l]) =>
-    def('İlk yarı', `iyc${k}`, `İlk yarı ${l}`, (_h, _a, i, j) => (k === '1x' ? i >= j : k === '12' ? i !== j : i <= j), { half: true })),
+    def('İlk yarı', `iyc${k}`, `İlk yarı ${l}`, (_h, _a, i, j) => (k === '1x' ? i >= j : k === '12' ? i !== j : i <= j), H)),
   def('Yarılar', 'y2u05', 'İkinci yarı 0.5 Üst', (h, a, i, j) => h + a - i - j > 0, H), def('Yarılar', 'y2u15', 'İkinci yarı 1.5 Üst', (h, a, i, j) => h + a - i - j > 1, H),
   def('Yarılar', 'iky', 'İki yarıda da gol olur', (h, a, i, j) => i + j > 0 && h + a > i + j, H),
   def('Yarılar', 'eky', 'Ev sahibi iki yarıda da atar', (h, _a, i) => i > 0 && h > i, H), def('Yarılar', 'dky', 'Deplasman iki yarıda da atar', (_h, a, _i, j) => j > 0 && a > j, H),
