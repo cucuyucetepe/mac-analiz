@@ -1,0 +1,173 @@
+import type { MarketId, Probs } from '../../shared/types.ts';
+import type { StatsMatch } from './providers/types.ts';
+import { DAY } from './time.ts';
+
+export const MODEL_VERSION = 'gol-1.0.0';
+
+export interface ModelParams {
+  halfLifeDays: number; // maçın ağırlığının yarılanma süresi
+  priorMatches: number; // az veride lig ortalamasına çekme gücü
+  venueWeight: number; // iç saha/deplasman serisinin payı
+  formExponent: number; // son 5 maçın etkisi
+  h2hCap: number; // H2H'nin gol beklentisine azami etkisi (log ölçeği)
+  rho: number; // Dixon-Coles düşük skor düzeltmesi
+  goalBlend: number; // gol marketlerinde modelin payı; kalanı lig sıklığı
+}
+// 2023-24 ve 2024-25 sezonlarında seçildi; 2025-26 sonrası yalnızca ölçüm için (scripts/backtest.ts).
+export const PARAMS: ModelParams = { halfLifeDays: 365, priorMatches: 8, venueWeight: 0.3, formExponent: 0.1, h2hCap: 0.05, rho: -0.06, goalBlend: 0.75 };
+
+export const MIN_TEAM = 6;
+export const MIN_VENUE = 3;
+export const MIN_LEAGUE = 40;
+export const MAX_AGE_DAYS = 120;
+const WINDOW = 730 * DAY;
+// Alt ligden gelen takımın gol oranları üst ligde aynen geçerli sayılmaz.
+const DIVISION = 0.8;
+
+interface Entry { m: StatsMatch; known: number; home: boolean; gf: number; ga: number }
+
+/** Sonucun bilinebileceği en erken an; saat yoksa ihtiyatla ertesi sabah. */
+export function knownAt(m: StatsMatch): number {
+  return m.kickoff ? Date.parse(m.kickoff) + 2.5 * 3600_000 : Date.parse(`${m.date}T06:00:00Z`) + DAY;
+}
+
+/** Yalnızca sorulan andan önce bilinen sonuçları veren dizin. */
+export class HistoryIndex {
+  private readonly byTeam = new Map<string, Entry[]>();
+  private readonly byLeague = new Map<string, { known: number; hg: number; ag: number }[]>();
+  private readonly avgCache = new Map<string, LeagueAvg | null>();
+
+  constructor(matches: StatsMatch[]) {
+    const sorted = matches.map((m) => ({ m, known: knownAt(m) })).sort((a, b) => a.known - b.known);
+    const push = <T>(map: Map<string, T[]>, k: string, v: T) => { const a = map.get(k); if (a) a.push(v); else map.set(k, [v]); };
+    for (const { m, known } of sorted) {
+      push(this.byTeam, m.homeId, { m, known, home: true, gf: m.hg, ga: m.ag });
+      push(this.byTeam, m.awayId, { m, known, home: false, gf: m.ag, ga: m.hg });
+      push(this.byLeague, m.leagueId, { known, hg: m.hg, ag: m.ag });
+    }
+  }
+
+  /** En yeni önce. */
+  team(id: string, at: number): Entry[] {
+    return (this.byTeam.get(id) ?? []).filter((e) => e.known <= at).reverse();
+  }
+  h2h(a: string, b: string, at: number): Entry[] {
+    return this.team(a, at).filter((e) => (e.home ? e.m.awayId : e.m.homeId) === b);
+  }
+  leagueAvg(id: string, at: number): LeagueAvg | null {
+    const day = Math.floor(at / DAY) * DAY; // gün başına yuvarlama yalnızca geçmişe doğrudur
+    const key = `${id}|${day}`;
+    if (!this.avgCache.has(key)) {
+      const rows = (this.byLeague.get(id) ?? []).filter((r) => r.known <= day && r.known > day - WINDOW);
+      this.avgCache.set(key, rows.length < MIN_LEAGUE ? null : {
+        n: rows.length,
+        home: rows.reduce((s, r) => s + r.hg, 0) / rows.length,
+        away: rows.reduce((s, r) => s + r.ag, 0) / rows.length,
+        over: rows.filter((r) => r.hg + r.ag > 2.5).length / rows.length,
+        btts: rows.filter((r) => r.hg > 0 && r.ag > 0).length / rows.length,
+      });
+    }
+    return this.avgCache.get(key)!;
+  }
+}
+export interface LeagueAvg { n: number; home: number; away: number; over: number; btts: number }
+
+export interface Prediction {
+  expected: { home: number; away: number } | null;
+  probs: Record<MarketId, Probs | null>;
+  insufficient: Record<MarketId, string | null>;
+  dataCutoff: string | null;
+  staleDays: number;
+  leagueAvg: LeagueAvg | null;
+  h2hCount: number;
+}
+
+/** Bağıl hücum/savunma gücü: 1 = lig ortalaması. */
+function strength(entries: Entry[], at: number, idx: HistoryIndex, leagueId: string, p: ModelParams): { att: number; def: number } {
+  let gf = 0, ga = 0, bf = 0, ba = 0;
+  const tier = (l: string) => Number(l.split('.')[1] ?? 1);
+  for (const e of entries) {
+    const avg = idx.leagueAvg(e.m.leagueId, at);
+    if (!avg) continue;
+    const w = 0.5 ** ((at - e.known) / DAY / p.halfLifeDays);
+    const adj = DIVISION ** (tier(e.m.leagueId) - tier(leagueId) || 0);
+    gf += w * e.gf * adj; ga += (w * e.ga) / adj;
+    bf += w * (e.home ? avg.home : avg.away); ba += w * (e.home ? avg.away : avg.home);
+  }
+  const prior = p.priorMatches * 1.35;
+  return { att: (gf + prior) / (bf + prior), def: (ga + prior) / (ba + prior) };
+}
+
+export function scoreMatrixProbs(lh: number, la: number, rho: number): Record<MarketId, Probs> {
+  const N = 10;
+  const pois = (l: number) => { const a = [Math.exp(-l)]; for (let k = 1; k <= N; k++) a.push((a[k - 1]! * l) / k); return a; };
+  const ph = pois(lh), pa = pois(la);
+  let total = 0, h = 0, d = 0, over = 0, btts = 0;
+  for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
+    let t = 1;
+    if (i === 0 && j === 0) t = 1 - lh * la * rho;
+    else if (i === 0 && j === 1) t = 1 + lh * rho;
+    else if (i === 1 && j === 0) t = 1 + la * rho;
+    else if (i === 1 && j === 1) t = 1 - rho;
+    const q = ph[i]! * pa[j]! * Math.max(t, 0);
+    total += q;
+    if (i > j) h += q; else if (i === j) d += q;
+    if (i + j > 2) over += q;
+    if (i > 0 && j > 0) btts += q;
+  }
+  h /= total; d /= total; over /= total; btts /= total;
+  return { MS: { '1': h, X: d, '2': 1 - h - d }, AU25: { ALT: 1 - over, UST: over }, KG: { VAR: btts, YOK: 1 - btts } };
+}
+
+export function predict(idx: HistoryIndex, q: { leagueId: string; homeId: string; awayId: string; at: number }, p: ModelParams = PARAMS): Prediction {
+  const { at } = q;
+  const recent = (id: string) => idx.team(id, at).filter((e) => at - e.known < WINDOW);
+  const H = recent(q.homeId), A = recent(q.awayId);
+  const Hv = H.filter((e) => e.home), Av = A.filter((e) => !e.home);
+  const avg = idx.leagueAvg(q.leagueId, at);
+  const h2h = idx.h2h(q.homeId, q.awayId, at).slice(0, 5);
+  const last = Math.max(H[0]?.known ?? 0, A[0]?.known ?? 0);
+  const staleDays = Math.floor((at - Math.min(H[0]?.known ?? 0, A[0]?.known ?? 0)) / DAY);
+
+  let why: string | null = null;
+  if (!avg) why = 'Ligde son iki yılda yeterli sonuç yok.';
+  else if (Math.min(H.length, A.length) < MIN_TEAM) why = `Takım başına en az ${MIN_TEAM} maç gerekiyor (${H.length} / ${A.length}).`;
+  else if (staleDays > MAX_AGE_DAYS) why = `Takımların son verisi ${staleDays} günlük; güncel form bilinmiyor.`;
+  const thinVenue = Math.min(Hv.length, Av.length) < MIN_VENUE;
+  // Sonuç tahmini saha avantajına dayanır; saha serisi yoksa yalnızca o market kapanır.
+  const insufficient: Prediction['insufficient'] = {
+    MS: why ?? (thinVenue ? `İç saha/deplasman için en az ${MIN_VENUE} maç gerekiyor (${Hv.length} / ${Av.length}).` : null),
+    AU25: why, KG: why,
+  };
+  const out: Prediction = {
+    expected: null, probs: { MS: null, AU25: null, KG: null }, insufficient,
+    dataCutoff: last ? new Date(last).toISOString() : null, staleDays, leagueAvg: avg, h2hCount: h2h.length,
+  };
+  if (why || !avg) return out;
+
+  const s = (e: Entry[]) => strength(e, at, idx, q.leagueId, p);
+  const sh = s(H), sa = s(A), vh = s(Hv), va = s(Av), fh = s(H.slice(0, 5)), fa = s(A.slice(0, 5));
+  const mix = (all: number, venue: number, form: number) => all ** (1 - p.venueWeight) * venue ** p.venueWeight * form ** p.formExponent;
+  let lh = avg.home * mix(sh.att, vh.att, fh.att) * mix(sa.def, va.def, fa.def);
+  let la = avg.away * mix(sa.att, va.att, fa.att) * mix(sh.def, vh.def, fh.def);
+
+  // H2H: beklenenden sapan gol farkı; eskidikçe azalır ve üst sınırla kırpılır.
+  let num = 0, den = 0;
+  for (const e of h2h) {
+    const w = 0.5 ** ((at - e.known) / DAY / 365);
+    num += w * (e.gf - e.ga - (lh - la)); den += w;
+  }
+  const shift = Math.max(-p.h2hCap, Math.min(p.h2hCap, 0.04 * (num / (den + 4))));
+  lh = Math.min(5, Math.max(0.2, lh * Math.exp(shift)));
+  la = Math.min(5, Math.max(0.2, la * Math.exp(-shift)));
+
+  const probs = scoreMatrixProbs(lh, la, p.rho);
+  // Gol marketlerinde tek başına model aşırı emin; lig sıklığına doğru yumuşatılır.
+  const blend = (model: number, base: number) => p.goalBlend * model + (1 - p.goalBlend) * base;
+  const over = blend(probs.AU25.UST!, avg.over), btts = blend(probs.KG.VAR!, avg.btts);
+  probs.AU25 = { ALT: 1 - over, UST: over };
+  probs.KG = { VAR: btts, YOK: 1 - btts };
+  out.expected = { home: lh, away: la };
+  for (const m of ['MS', 'AU25', 'KG'] as const) out.probs[m] = insufficient[m] ? null : probs[m];
+  return out;
+}

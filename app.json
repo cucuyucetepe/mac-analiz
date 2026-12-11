@@ -1,0 +1,43 @@
+{
+  "expo": {
+    "name": "Maç Analiz",
+    "slug": "mac-analiz",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0E3B2C"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.cuneytyucetepe.macanaliz",
+      "buildNumber": "2",
+      "appleTeamId": "T7BP29JWSP",
+      "config": {
+        "usesNonExemptEncryption": false
+      },
+      "infoPlist": {
+        "CFBundleDevelopmentRegion": "tr"
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0E3B2C",
+        "foregroundImage": "./assets/icon-fg.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.cuneytyucetepe.macanaliz"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font"
+    ],
+    "scheme": "macanaliz"
+  }
+}

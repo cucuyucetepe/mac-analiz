@@ -1,0 +1,38 @@
+name: Günlük veri
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: veri
+jobs:
+  yayinla:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Açık lig verisini güncelle
+        run: npm run veri
+        continue-on-error: true
+      - name: Yayını hazırla
+        run: npm run yayinla
+        env:
+          FOOTBALL_DATA_KEY: ${{ secrets.FOOTBALL_DATA_KEY }}
+      - name: Tahmin günlüğünü sakla
+        run: |
+          git config user.name "veri-botu"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add server/data
+          git diff --cached --quiet || (git commit -m "Günlük veri" && git push)
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: yayin
+      - uses: actions/deploy-pages@v4
