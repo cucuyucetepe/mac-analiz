@@ -43,7 +43,7 @@ export default function Match() {
         {hasOdds ? <T kind="sub">Oran güncellemesi: {dateTime(d.oddsUpdatedAt)}</T> : null}
       </Card>
 
-      {r.picks ? <AllPicks picks={r.picks} /> : null}
+      {r.picks ? <AllPicks row={r} /> : null}
 
       <FormCard d={d} />
 

@@ -1,35 +1,50 @@
-import { StyleSheet, View } from 'react-native';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { PICKS, type Group } from '../../shared/picks';
+import type { BulletinRow } from '../../shared/types';
+import type { Leg } from '../lib/coupon';
+import { useDraft } from '../lib/couponFile';
 import { pct } from '../lib/format';
 import { useTheme } from '../lib/theme';
-import { Card, T } from './ui';
+import { Card, Chip, T } from './ui';
 
-// Maç sonucu, 2.5 ve KG üstteki kartta zaten var.
-const SHOWN: Group[] = ['İlk yarı', 'Gol sayısı', 'Takım golleri', 'Çifte şans', 'Yarılar', 'İlk yarı / maç sonucu'];
+type Tab = Group | 'Oyuncu golü';
+const TABS: Tab[] = ['İlk yarı', 'İlk yarı / maç sonucu', 'Kombo', 'Gol sayısı', 'Maç sonucu', 'Çifte şans', 'Karşılıklı gol', 'Takım golleri', 'Yarılar', 'Gol aralığı', 'Skor', 'Oyuncu golü'];
+const SORTED: Tab[] = ['İlk yarı / maç sonucu', 'Kombo', 'Skor'];
 
-export function AllPicks({ picks }: { picks: Record<string, number> }) {
+/** Bütün tahminler; dokunulan seçim kullanıcının kuponuna eklenir. */
+export function AllPicks({ row }: { row: BulletinRow }) {
   const c = useTheme();
+  const { legs, has, toggle } = useDraft();
+  const [tab, setTab] = useState<Tab>('İlk yarı');
+  const picks = row.picks ?? {}, players = row.players ?? [];
+  const base = { matchId: row.id, kickoff: row.kickoff, home: row.home, away: row.away, league: row.league };
+  const tabs = TABS.filter((t) => (t === 'Oyuncu golü' ? players.length : PICKS.some((p) => p.group === t && picks[p.id] != null)));
+  const items: { label: string; sub?: string; leg: Leg }[] = tab === 'Oyuncu golü'
+    ? [...players].sort((a, b) => b.p - a.p).map((x) => ({ label: x.name, sub: `${x.team}, ${x.goals} gol`, leg: { ...base, pick: 'oyuncu', p: x.p, player: x.name } }))
+    : PICKS.filter((p) => p.group === tab && picks[p.id] != null).map((p) => ({ label: p.label, leg: { ...base, pick: p.id, p: picks[p.id]! } }));
+  if (SORTED.includes(tab)) items.sort((a, b) => b.leg.p - a.leg.p);
   return (
-    <Card title="Diğer tahminler">
-      {SHOWN.map((g) => {
-        const list = PICKS.filter((p) => p.group === g && picks[p.id] != null && p.id !== 'u25' && p.id !== 'a25');
-        if (g === 'İlk yarı / maç sonucu') list.sort((a, b) => picks[b.id]! - picks[a.id]!);
-        if (!list.length) return null;
-        return (
-          <View key={g} style={[s.group, { borderColor: c.line }]}>
-            <T kind="strong">{g}</T>
-            <View style={s.grid}>
-              {list.map((p) => (
-                <View key={p.id} style={[s.cell, { backgroundColor: c.soft }]} accessible>
-                  <T kind="sub" color={c.ink} style={s.flex}>{p.label}</T><T kind="strong" color={c.model}>{pct(picks[p.id]!)}</T>
-                </View>))}
-            </View>
-          </View>);
-      })}
+    <Card title="Tüm tahminler" right={legs.length ? <Chip label={`Kuponum (${legs.length})`} on onPress={() => router.push('/kupon')} /> : null}>
+      <T kind="sub">{row.stale ? 'Veri eski olduğu için bu yüzdelere güvenmeyin.' : 'Dokunduğunuz tahmin kuponunuza eklenir.'}</T>
+      <View style={s.tabs}>{tabs.map((t) => <Chip key={t} label={t} on={t === tab} onPress={() => setTab(t)} />)}</View>
+      <View style={s.grid}>
+        {items.slice(0, 24).map(({ label, sub, leg }) => {
+          const on = has(leg);
+          return (
+            <Pressable key={label} onPress={() => toggle(leg)} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={`${label}, ${pct(leg.p)}`}
+              style={[s.cell, { backgroundColor: on ? c.accent : c.soft }]}>
+              <View style={s.flex}><T kind="strong" color={on ? c.onAccent : c.ink} style={s.label}>{label}</T>{sub ? <T kind="sub" color={on ? c.onAccent : c.sub} numberOfLines={1}>{sub}</T> : null}</View>
+              <T kind="strong" color={on ? c.onAccent : c.model}>{leg.p < 0.01 ? '<%1' : pct(leg.p)}</T>
+            </Pressable>);
+        })}
+      </View>
+      {tab === 'Oyuncu golü' ? <T kind="sub">Bu sezonki gollere göre. Kadro ve sakatlık bilinmez; bu yüzdeler geçmiş maçlarda sınanmadı.</T> : null}
     </Card>
   );
 }
 const s = StyleSheet.create({
-  group: { gap: 8, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10 }, grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 }, flex: { flex: 1 },
-  cell: { flexBasis: '48%', flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8 },
+  tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 }, grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 }, flex: { flex: 1 }, label: { fontSize: 14 },
+  cell: { flexBasis: '48%', flexGrow: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
 });

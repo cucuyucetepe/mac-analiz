@@ -38,5 +38,5 @@ test('dakikalık sınır aşılırsa bekleyip yeniden dener', async (t) => {
   let n = 0;
   t.mock.method(globalThis, 'fetch', async () => ++n === 1 ? new Response('{}', { status: 429 }) : new Response(JSON.stringify({ matches: [fd('TIMED', 'A', 'B')] })));
   const s = await new FootballDataProvider('k', { load: async () => base() }, 1).load(new Date('2026-12-11'));
-  assert.equal(n, 9); assert.match(s.sourceNote, /provided by the Football-Data\.org API/); assert.doesNotMatch(s.sourceNote, /Güncellenemeyen/);
+  assert.equal(n, 17); assert.match(s.sourceNote, /provided by the Football-Data\.org API/); assert.doesNotMatch(s.sourceNote, /Güncellenemeyen/);
 });

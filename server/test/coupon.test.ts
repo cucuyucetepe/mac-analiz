@@ -30,12 +30,12 @@ test('ilk yarı skoru iki biçimden de okunur', () => {
   assert.deepEqual([t[0]!.home, t[0]!.away, t[0]!.score, t[0]!.ht, t[1]!.score, t[1]!.ht], ['Galatasaray', 'Çorum', [2, 2], [1, 0], null, undefined]);
 });
 const now = Date.parse('2026-12-11T06:00:00Z');
-const rows = Array.from({ length: 12 }, (_, n) => ({ id: `m${n}`, kickoff: n === 11 ? '2026-12-10T12:00:00Z' : '2026-12-12T17:00:00Z', home: `H${n}`, away: `A${n}`, league: 'L', stale: n === 0,
+const rows = Array.from({ length: 12 }, (_, n) => ({ id: `m${n}`, kickoff: n === 11 ? '2026-12-10T12:00:00Z' : '2026-12-12T17:00:00Z', home: `H${n}`, away: `A${n}`, league: 'L', stale: n === 0, players: [{ name: `P${n}`, team: 'T', goals: 5, p: 0.3 }],
   picks: pickProbs(1 + n * 0.15, 1, -0.06, base, 0.75) }) as unknown as BulletinRow);
 test('kupon: maç tekrarı, eski veri, başlamış maç ve zayıf seçim yok; her tür üretilebilir', () => {
   for (const st of STYLES) for (const seed of [0, 1, 7]) {
     const legs = buildCoupon(rows, st, { range: 'uc', legs: 3, seed, now });
-    assert.ok(legs.length >= 2, `${st.id} ${legs.length}`);
+    assert.ok(legs.length >= (st.id === 'skor' ? 1 : 2), `${st.id} ${legs.length}`);
     assert.equal(new Set(legs.map((l) => l.matchId)).size, legs.length);
     for (const l of legs) { assert.ok(!['m0', 'm11'].includes(l.matchId)); assert.ok(!WEAK.has(l.pick)); assert.ok(l.p >= st.min && l.p <= st.max); }
     if (st.id === 'ilkyari') assert.ok(legs.every((l) => l.pick.startsWith('iy')));
@@ -55,4 +55,11 @@ test('kupon sonucu skordan hesaplanır', () => {
   assert.equal(couponState([leg('a', 'iyu05'), leg('b', 'ms1')], { a: [2, 1, 0, 0] }).state, 'yatti');
   assert.equal(couponState([leg('a', 'ms1'), leg('b', 'ms1')], { a: [2, 1] }).state, 'bekliyor');
   assert.equal(settle('iyu05', [2, 1]), null); assert.equal(settle('imX1', [2, 1, 0, 0]), true);
+});
+test('oyuncu payı takım golüne göre hesaplanır ve eşleşmeyen takım atlanır', async () => {
+  const { addScorers } = await import('../src/providers/footballData.ts');
+  const snap = { teams: new Map([['t', { id: 't', name: 'Arsenal FC' }]]), teamLeagues: new Map([['t', new Set(['en.1'])]]),
+    matches: [{ leagueId: 'en.1', season: '2026-27', homeId: 't', awayId: 'x', hg: 3, ag: 1 }] } as never as Parameters<typeof addScorers>[0];
+  addScorers(snap, 'en.1', 2026, [{ player: { name: 'A' }, team: { id: 1, name: 'Arsenal FC' }, goals: 2 }, { player: { name: 'B' }, team: { id: 2, name: 'Yok FC' }, goals: 9 }]);
+  assert.deepEqual([...snap.scorers!], [['t', { teamGoals: 3, players: [{ name: 'A', goals: 2 }] }]]);
 });

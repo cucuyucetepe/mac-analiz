@@ -1,4 +1,4 @@
-import type { BulletinResponse, BulletinRow, FormSummary, MarketAnalysis, MarketId, MatchDetail, ModelReport, PlayedMatch, SourceInfo, TeamForm } from '../../shared/types.ts';
+import type { BulletinResponse, BulletinRow, FormSummary, MarketAnalysis, MarketId, MatchDetail, ModelReport, PlayedMatch, PlayerPick, SourceInfo, TeamForm } from '../../shared/types.ts';
 import { matchEvent, type MatchResult } from './matching.ts';
 import { HistoryIndex, MODEL_VERSION, predict, type Prediction } from './model.ts';
 import { MARKET_DEFS, marketProbabilities } from '../../shared/odds.ts';
@@ -87,11 +87,23 @@ export class AnalysisService {
     return this.odds.sourceName ? null : 'Yüzdeler model tahminidir. İddaa oranı içermez.';
   }
 
+  /** Takımın gol beklentisi × oyuncunun takım golleri içindeki payı (az veride küçültülür). Kadro bilgisi yoktur. */
+  private players({ fixture: f }: MatchResult, pr: Prediction | null): PlayerPick[] {
+    if (!f || !pr?.expected || pr.staleDays > 21) return [];
+    const side = (id: string, goals: number) => {
+      const t = this.stats.scorers?.get(id);
+      return (t?.players ?? []).filter((x) => x.goals >= 3).map((x) => ({ name: x.name, team: this.stats.teams.get(id)!.name, goals: x.goals,
+        p: Math.round((1 - Math.exp((-goals * x.goals) / (t!.teamGoals + 8))) * 1000) / 1000 })).sort((a, b) => b.p - a.p).slice(0, 4);
+    };
+    return [...side(f.homeId, pr.expected.home), ...side(f.awayId, pr.expected.away)];
+  }
+
   private row({ event: e, match, prediction }: Entry): BulletinRow {
     const ms = this.odds.byEvent.get(e.id)?.markets.find((m) => m.market === 'MS');
     return {
       id: e.id, kickoff: e.kickoff, timeConfirmed: e.timeConfirmed, leagueId: e.leagueId, league: e.league, country: e.country,
       home: e.home.name, away: e.away.name, msOdds: ms?.odds ?? null, msProbs: prediction?.probs.MS ?? null, stats: match.status,
+      players: this.players(match, prediction),
       picks: prediction?.picks ? Object.fromEntries(Object.entries(prediction.picks).map(([k, v]) => [k, Math.round(v * 1000) / 1000])) : null,
       stale: (prediction?.staleDays ?? 0) > 21,
       hasPrediction: !!prediction && Object.values(prediction.probs).some(Boolean),

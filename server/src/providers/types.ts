@@ -32,6 +32,8 @@ export interface StatsSnapshot {
   teamLeagues: Map<string, Set<string>>;
   matches: StatsMatch[];
   fixtures: StatsFixture[];
+  /** teamId -> bu sezonki golcüler ve takımın bu sezonki golü */
+  scorers?: Map<string, { teamGoals: number; players: { name: string; goals: number }[] }>;
 }
 export interface StatsProvider { load(now?: Date): Promise<StatsSnapshot> }
 

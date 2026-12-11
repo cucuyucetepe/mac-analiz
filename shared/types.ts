@@ -10,6 +10,8 @@ export interface OddsMarket {
 
 export type StatsStatus = 'matched' | 'ambiguous' | 'none';
 
+export interface PlayerPick { name: string; team: string; goals: number; p: number }
+
 export interface BulletinRow {
   id: string;
   kickoff: string; // ISO UTC
@@ -28,6 +30,8 @@ export interface BulletinRow {
   stale: boolean;
   /** Ayrıntılı tahminler: shared/picks.ts kimliği -> olasılık. Eski yayınlarda yoktur. */
   picks?: Record<string, number> | null;
+  /** Gol atma ihtimali en yüksek oyuncular. */
+  players?: PlayerPick[];
 }
 
 export interface SourceInfo {

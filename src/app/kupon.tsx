@@ -2,11 +2,11 @@ import { router } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { PICK, type Score } from '../../shared/picks';
+import type { Score } from '../../shared/picks';
 import { Card, Center, Chip, Notice, Segment, T } from '../components/ui';
 import { getBulletin, getResults, useLoad } from '../lib/api';
-import { buildCoupon, chance, couponState, couponText, RANGES, STYLE, STYLES, type Coupon, type Leg, type Range, type StyleId } from '../lib/coupon';
-import { useCoupons } from '../lib/couponFile';
+import { buildCoupon, chance, couponState, couponText, legLabel, RANGES, STYLE, STYLES, type Coupon, type Leg, type Range, styleTitle, type StyleId } from '../lib/coupon';
+import { useCoupons, useDraft } from '../lib/couponFile';
 import { dayChip, dayKey, num, pct, time } from '../lib/format';
 import { useTheme } from '../lib/theme';
 import { parseOdds } from '../lib/userOdds';
@@ -15,15 +15,16 @@ const when = (iso: string) => `${dayChip(dayKey(iso))} ${time(iso)}`;
 
 export default function Kupon() {
   const insets = useSafeAreaInsets();
-  const [tab, setTab] = useState<'yeni' | 'kayitli'>('yeni');
+  const [tab, setTab] = useState<'yeni' | 'kendi' | 'kayitli'>('yeni');
   const bulletin = useLoad(getBulletin, 'kupon');
   const saved = useCoupons();
+  const draft = useDraft();
   if (!bulletin.value) return <Center busy={bulletin.busy} text={bulletin.error ?? undefined} onRetry={bulletin.busy ? undefined : bulletin.reload} />;
   return (
     <ScrollView automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={[s.page, { paddingBottom: insets.bottom + 24 }]}>
-      <Segment value={tab} onChange={setTab} options={[{ v: 'yeni', label: 'Kupon oluştur' }, { v: 'kayitli', label: `Kuponlarım (${saved.list.length})` }]} />
+      <Segment value={tab} onChange={setTab} options={[{ v: 'yeni', label: 'Hazır' }, { v: 'kendi', label: `Kendim (${draft.legs.length})` }, { v: 'kayitli', label: `Kayıtlı (${saved.list.length})` }]} />
       {saved.failed ? <Notice>Kupon kaydedilemedi; uygulama kapanınca silinir.</Notice> : null}
-      {tab === 'yeni' ? <Builder rows={bulletin.value.data.rows} onSave={saved.add} /> : <SavedList list={saved.list} onRemove={saved.remove} />}
+      {tab === 'yeni' ? <Builder rows={bulletin.value.data.rows} onSave={saved.add} /> : tab === 'kendi' ? <Own onSave={(k) => { saved.add(k); setTab('kayitli'); }} /> : <SavedList list={saved.list} onRemove={saved.remove} />}
       <Notice>18 yaş altı bahis oynayamaz. Bunlar model tahminidir; kazanç garantisi yoktur. Kaybetmeyi göze alamayacağınız parayla oynamayın.</Notice>
     </ScrollView>
   );
@@ -54,7 +55,7 @@ function Builder({ rows, onSave }: { rows: Parameters<typeof buildCoupon>[0]; on
         {legs.map((l) => <LegRow key={l.matchId} l={l} />)}
         {legs.length === 0 ? <T>Bu aralıkta bu kupona uyan maç yok. Gün aralığını genişletin.</T>
           : legs.length < count ? <T kind="sub">Uygun maç az olduğu için {legs.length} maç seçildi.</T> : null}
-        {legs.length ? <Summary key={legs.map((l) => l.matchId + l.pick).join()} legs={legs} /> : null}
+        {legs.length ? <Summary key={legs.map((l) => l.matchId + l.pick + (l.player ?? '')).join()} legs={legs} /> : null}
         <View style={s.chips}>
           <Chip label="Başka kupon" on={false} onPress={() => setSeed((n) => n + 1)} />
           {legs.length ? <Chip label={savedKey === key ? 'Kaydedildi' : 'Kaydet'} on onPress={() => {
@@ -67,6 +68,22 @@ function Builder({ rows, onSave }: { rows: Parameters<typeof buildCoupon>[0]; on
       </Card>
       <T kind="sub" color={c.sub}>Süper Lig gibi sonuçları eski kalan maçlar ve geçmiş testte zayıf çıkan seçimler (KG, 2.5 Alt) kupona alınmaz.</T>
     </>
+  );
+}
+
+function Own({ onSave }: { onSave: (c: Coupon) => void }) {
+  const { legs, toggle, clear } = useDraft();
+  if (!legs.length) return <Card><T>Henüz seçim yok. Bir maça girip istediğiniz tahmine dokunun; burada toplanır. Her maçtan bir seçim alınır.</T></Card>;
+  return (
+    <Card title="Kendi kuponunuz">
+      {legs.map((l) => <View key={l.matchId} style={s.line}><View style={s.flex}><LegRow l={l} /></View><Chip label="Çıkar" on={false} onPress={() => toggle(l)} /></View>)}
+      <Summary key={legs.map((l) => l.matchId + l.pick + (l.player ?? '')).join()} legs={legs} />
+      <View style={s.chips}>
+        <Chip label="Kaydet" on onPress={() => { const now = new Date(); onSave({ id: String(now.getTime()), style: 'kendi', createdAt: now.toISOString(), legs }); clear(); }} />
+        <Chip label="Paylaş" on={false} onPress={() => void Share.share({ message: couponText({ style: 'kendi', legs }, when) })} />
+        <Chip label="Temizle" on={false} onPress={clear} />
+      </View>
+    </Card>
   );
 }
 
@@ -96,7 +113,7 @@ function LegRow({ l, ok }: { l: Leg; ok?: boolean | null }) {
       <View style={s.flex}>
         <T kind="sub" numberOfLines={1}>{when(l.kickoff)} · {l.league}</T>
         <T numberOfLines={2}>{l.home} – {l.away}</T>
-        <T kind="strong" color={c.accent}>{PICK[l.pick]?.label ?? l.pick}</T>
+        <T kind="strong" color={c.accent}>{legLabel(l)}</T>
       </View>
       <View style={s.right}>
         <T kind="title" color={c.model} style={s.tab}>{pct(l.p)}</T>
@@ -121,7 +138,7 @@ function SavedList({ list, onRemove }: { list: Coupon[]; onRemove: (id: string) 
         const st = states[n]!;
         const label = { bekliyor: 'Bekliyor', tuttu: 'Tuttu', yatti: 'Yattı' }[st.state];
         return (
-          <Card key={k.id} title={`${STYLE[k.style]?.title ?? ''} kupon`} right={<T kind="strong" color={st.state === 'tuttu' ? c.win : st.state === 'yatti' ? c.loss : c.sub}>{label}</T>}>
+          <Card key={k.id} title={`${styleTitle(k.style)} kupon`} right={<T kind="strong" color={st.state === 'tuttu' ? c.win : st.state === 'yatti' ? c.loss : c.sub}>{label}</T>}>
             {k.legs.map((l, i) => <LegRow key={l.matchId} l={l} ok={st.legs[i]} />)}
             <T kind="sub">Tutma ihtimali {pct(chance(k.legs))}, başabaş oran {num(1 / chance(k.legs), 2)}</T>
             <View style={s.chips}>
@@ -130,7 +147,7 @@ function SavedList({ list, onRemove }: { list: Coupon[]; onRemove: (id: string) 
             </View>
           </Card>);
       })}
-      <T kind="sub">Sonuçlar günde bir kez güncellenir.</T>
+      <T kind="sub">Sonuçlar günde bir kez güncellenir. Oyuncu seçimlerinin sonucu otomatik gelmez.</T>
     </>
   );
 }
