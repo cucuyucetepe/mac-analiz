@@ -35,4 +35,12 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: yayin
-      - uses: actions/deploy-pages@v4
+      # GitHub yeni yüklenen dosyayı hemen listelemeyebiliyor; bekle, olmazsa bir kez daha dene.
+      - run: sleep 20
+      - id: yayin
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - if: steps.yayin.outcome == 'failure'
+        run: sleep 90
+      - if: steps.yayin.outcome == 'failure'
+        uses: actions/deploy-pages@v4
