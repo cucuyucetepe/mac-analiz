@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,7 +15,7 @@ const when = (iso: string) => `${dayChip(dayKey(iso))} ${time(iso)}`;
 
 export default function Kupon() {
   const insets = useSafeAreaInsets();
-  const [tab, setTab] = useState<'yeni' | 'kendi' | 'kayitli'>('yeni');
+  const [tab, setTab] = useState<'yeni' | 'kendi' | 'kayitli'>(useLocalSearchParams<{ sekme?: string }>().sekme === 'kendi' ? 'kendi' : 'yeni');
   const bulletin = useLoad(getBulletin, 'kupon');
   const saved = useCoupons();
   const draft = useDraft();

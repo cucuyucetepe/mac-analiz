@@ -92,7 +92,7 @@ export class AnalysisService {
     if (!f || !pr?.expected || pr.staleDays > 21) return [];
     const side = (id: string, goals: number) => {
       const t = this.stats.scorers?.get(id);
-      return (t?.players ?? []).filter((x) => x.goals >= 3).map((x) => ({ name: x.name, team: this.stats.teams.get(id)!.name, goals: x.goals,
+      return (t?.players ?? []).filter((x) => x.goals >= 2).map((x) => ({ name: x.name, team: this.stats.teams.get(id)!.name, goals: x.goals,
         p: Math.round((1 - Math.exp((-goals * x.goals) / (t!.teamGoals + 8))) * 1000) / 1000 })).sort((a, b) => b.p - a.p).slice(0, 4);
     };
     return [...side(f.homeId, pr.expected.home), ...side(f.awayId, pr.expected.away)];

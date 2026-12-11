@@ -26,7 +26,7 @@ export function AllPicks({ row }: { row: BulletinRow }) {
     : PICKS.filter((p) => p.group === tab && picks[p.id] != null).map((p) => ({ label: p.label, leg: { ...base, pick: p.id, p: picks[p.id]! } }));
   if (SORTED.includes(tab)) items.sort((a, b) => b.leg.p - a.leg.p);
   return (
-    <Card title="Tüm tahminler" right={legs.length ? <Chip label={`Kuponum (${legs.length})`} on onPress={() => router.push('/kupon')} /> : null}>
+    <Card title="Tüm tahminler" right={legs.length ? <Chip label={`Kuponum (${legs.length})`} on onPress={() => router.push({ pathname: '/kupon', params: { sekme: 'kendi' } })} /> : null}>
       <T kind="sub">{row.stale ? 'Veri eski olduğu için bu yüzdelere güvenmeyin.' : 'Dokunduğunuz tahmin kuponunuza eklenir.'}</T>
       <View style={s.tabs}>{tabs.map((t) => <Chip key={t} label={t} on={t === tab} onPress={() => setTab(t)} />)}</View>
       <View style={s.grid}>
