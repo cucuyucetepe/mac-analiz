@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import type { BulletinResponse, MatchDetail, ModelReport } from '../../shared/types';
+import type { Score } from '../../shared/picks';
 import snapshot from '../data/demo.json';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? (!__DEV__ ? 'https://cucuyucetepe.github.io/mac-analiz' : Platform.OS === 'android' ? 'http://10.0.2.2:8787' : 'http://localhost:8787');
@@ -36,6 +37,7 @@ export const getBulletin = async (): Promise<Loaded<BulletinResponse>> => {
   return { ...r, data: { ...r.data, rows: r.data.rows.filter((x) => Date.parse(x.kickoff) > Date.now()) } };
 };
 export const getMatch = (id: string) => get<MatchDetail>(`/v1/mac/${encodeURIComponent(id)}.json`, () => offline.details[id]);
+export const getResults = () => get<Record<string, Score>>('/v1/sonuclar.json', () => ({}));
 export const getReport = () => get<ModelReport>('/v1/model.json', () => offline.report);
 
 export function useLoad<T>(load: () => Promise<Loaded<T>>, key: string) {

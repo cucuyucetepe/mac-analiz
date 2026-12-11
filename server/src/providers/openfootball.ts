@@ -33,21 +33,24 @@ const ALIASES: Record<string, Record<string, string>> = {
     'Sporting CP': 'Sporting Clube de Portugal' },
 };
 
-export interface RawRow { date: string; time: string | null; home: string; away: string; score: [number, number] | null }
+export interface RawRow { date: string; time: string | null; home: string; away: string; score: [number, number] | null; ht?: [number, number] }
 
 export function parseJson(text: string): RawRow[] {
   const data = JSON.parse(text) as { matches: Record<string, unknown>[] };
   return data.matches.filter((m) => !m.status).map((m) => {
-    const s = m.score as undefined | number[] | { ft?: number[] };
+    const s = m.score as undefined | number[] | { ft?: number[]; ht?: number[] };
     const ft = Array.isArray(s) ? s : s?.ft;
+    const ht = Array.isArray(s) ? undefined : s?.ht;
     return {
       date: String(m.date), time: m.time ? String(m.time).slice(0, 5) : null,
       home: String(m.team1), away: String(m.team2),
       score: ft && ft.length === 2 ? [Number(ft[0]), Number(ft[1])] : null,
+      ...(ht && ht.length === 2 ? { ht: [Number(ht[0]), Number(ht[1])] as [number, number] } : {}),
     };
   });
 }
 
+const half = (h?: string, a?: string): { ht?: [number, number] } => (h && a ? { ht: [Number(h), Number(a)] } : {});
 const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
 
 /** openfootball "Football.txt" biçimi: golcü satırlarını atlar, saat aynı gün içinde devralınır. */
@@ -71,10 +74,10 @@ export function parseTxt(text: string, season: string): RawRow[] {
     const t = /^(\d{1,2}:\d{2})\s+/.exec(line);
     if (t) { time = t[1]!.padStart(5, '0'); line = line.slice(t[0].length); }
     if (/\[[^\]]+\]$/.test(line)) continue; // ertelenen / iptal / hükmen
-    const v = /^(.+?)\s+v\s+(.+?)(?:\s+(\d+)-(\d+)(?:\s+\(\d+-\d+\))?)?$/.exec(line);
-    const inline = v ? null : /^(.+?)\s{2,}(\d+)-(\d+)(?:\s+\(\d+-\d+\))?\s{2,}([^'()]+)$/.exec(line);
-    if (v) rows.push({ date, time, home: v[1]!, away: v[2]!, score: v[3] ? [Number(v[3]), Number(v[4])] : null });
-    else if (inline) rows.push({ date, time, home: inline[1]!, away: inline[4]!.trim(), score: [Number(inline[2]), Number(inline[3])] });
+    const v = /^(.+?)\s+v\s+(.+?)(?:\s+(\d+)-(\d+)(?:\s+\((\d+)-(\d+)\))?)?$/.exec(line);
+    const inline = v ? null : /^(.+?)\s{2,}(\d+)-(\d+)(?:\s+\((\d+)-(\d+)\))?\s{2,}([^'()]+)$/.exec(line);
+    if (v) rows.push({ date, time, home: v[1]!, away: v[2]!, score: v[3] ? [Number(v[3]), Number(v[4])] : null, ...half(v[5], v[6]) });
+    else if (inline) rows.push({ date, time, home: inline[1]!, away: inline[6]!.trim(), score: [Number(inline[2]), Number(inline[3])], ...half(inline[4], inline[5]) });
   }
   return rows;
 }
@@ -117,7 +120,8 @@ export class OpenFootballProvider implements StatsProvider {
         // Play-off'ta aynı eşleşme aynı sezonda yinelenebilir.
         if (seen.has(base.id)) base.id += `:${r.date}`;
         seen.add(base.id);
-        if (r.score) matches.push({ ...base, hg: r.score[0], ag: r.score[1] });
+        if (r.score) matches.push({ ...base, hg: r.score[0], ag: r.score[1], // Kaynak 0-0 biten maçta ilk yarıyı yazmayabiliyor; sonuç yine kesindir.
+          ...(r.ht ? { ht: r.ht } : r.score[0] + r.score[1] === 0 ? { ht: [0, 0] as [number, number] } : {}) });
         else fixtures.push(base);
       }
     }

@@ -13,6 +13,7 @@ export function createApi(service: AnalysisService) {
       const pathname = new URL(req.url ?? '/', 'http://x').pathname.replace(/\.json$/, '');
       if (pathname === '/v1/saglik') return send(200, { ok: true });
       if (pathname === '/v1/bulten') return send(200, service.getBulletin());
+      if (pathname === '/v1/sonuclar') return send(200, service.getResults());
       if (pathname === '/v1/model') { const r = service.getReport(); return r ? send(200, r) : send(404, { error: 'Model raporu yok' }); }
       const m = /^\/v1\/mac\/([\w-]{1,64})$/.exec(pathname);
       const d = m && service.getMatch(m[1]!);

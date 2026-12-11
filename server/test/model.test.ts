@@ -3,7 +3,7 @@ import test from 'node:test';
 import { backtest, predictionTime } from '../src/backtest.ts';
 import { brier, outcome } from '../src/brier.ts';
 import { HistoryIndex, PARAMS, knownAt, predict, scoreMatrixProbs } from '../src/model.ts';
-import { marketProbabilities } from '../src/odds.ts';
+import { marketProbabilities } from '../../shared/odds.ts';
 import { PredictionStore } from '../src/store.ts';
 import { season } from './helpers.ts';
 

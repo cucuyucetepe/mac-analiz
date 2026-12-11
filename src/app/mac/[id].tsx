@@ -1,13 +1,17 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { FormSummary, MarketAnalysis, MatchDetail, PlayedMatch, TeamForm } from '../../../shared/types';
+import { marketProbabilities } from '../../../shared/odds';
+import type { FormSummary, MarketAnalysis, MatchDetail, PlayedMatch, SelectionId, TeamForm } from '../../../shared/types';
+import { AllPicks } from '../../components/AllPicks';
 import { Sources } from '../../components/Sources';
 import { Card, Center, DemoTag, Notice, Segment, T } from '../../components/ui';
 import { getMatch, useLoad } from '../../lib/api';
 import { dateTime, dayKey, dayTitle, num, odds, pct, shortDate, time } from '../../lib/format';
+import { useUserOdds } from '../../lib/oddsFile';
 import { useTheme } from '../../lib/theme';
+import { parseOdds, toOdds, type OddsText } from '../../lib/userOdds';
 
 export default function Match() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -20,7 +24,7 @@ export default function Match() {
   const hasOdds = d.sources.some((x) => x.role === 'Oran');
   const oddsDemo = d.sources.some((x) => x.role === 'Oran' && x.demo);
   return (
-    <ScrollView contentContainerStyle={[s.page, { paddingBottom: insets.bottom + 24 }]} refreshControl={<RefreshControl refreshing={busy} onRefresh={reload} tintColor={c.accent} />}>
+    <ScrollView automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={[s.page, { paddingBottom: insets.bottom + 24 }]} refreshControl={<RefreshControl refreshing={busy} onRefresh={reload} tintColor={c.accent} />}>
       <View style={s.hero}>
         <T kind="sub">{r.country} · {r.league}</T>
         <T accessibilityRole="header" style={s.team}>{r.home}</T>
@@ -31,13 +35,15 @@ export default function Match() {
       {d.matching.status !== 'matched' ? <Notice>{d.matching.status === 'ambiguous' ? 'Eşleşme belirsiz' : 'İstatistik yok'}: {d.matching.reason}</Notice> : null}
       {d.warnings.map((w) => <Notice key={w}>{w}</Notice>)}
 
-      <Card title={hasOdds ? 'Oranlar ve olasılıklar' : 'Model tahminleri'} right={oddsDemo ? <DemoTag /> : null}>
+      <Card title={hasOdds ? 'Oranlar ve olasılıklar' : 'Tahminler ve oranlar'} right={oddsDemo ? <DemoTag /> : null}>
         {hasOdds ? <View style={s.legend}>
           <Legend color={c.model} label="Model" /><Legend color={c.market} label="Piyasa (orandan)" />
         </View> : null}
-        {d.markets.map((m, i) => <Market key={m.market} m={m} first={i === 0} hasOdds={hasOdds} />)}
+        {hasOdds ? d.markets.map((m, i) => <Market key={m.market} m={m} first={i === 0} hasOdds />) : <UserMarkets key={r.id} d={d} />}
         {hasOdds ? <T kind="sub">Oran güncellemesi: {dateTime(d.oddsUpdatedAt)}</T> : null}
       </Card>
+
+      {r.picks ? <AllPicks picks={r.picks} /> : null}
 
       <FormCard d={d} />
 
@@ -58,21 +64,48 @@ function Legend({ color, label }: { color: string; label: string }) {
   return <View style={s.legendItem}><View style={[s.dot, { backgroundColor: color }]} /><T kind="sub">{label}</T></View>;
 }
 
-function Market({ m, first, hasOdds }: { m: MarketAnalysis; first: boolean; hasOdds: boolean }) {
+/** Oran kaynağı yokken: kullanıcı oranı kendisi yazar, yüzdesi modelle yan yana gösterilir. */
+function UserMarkets({ d }: { d: MatchDetail }) {
   const c = useTheme();
+  const { odds: mine, set, failed } = useUserOdds(d.row.id, d.row.kickoff);
+  return (
+    <>
+      <T kind="sub">Gördüğünüz oranları sağdaki kutulara yazın; yüzdesi modelle yan yana çıkar. Oranlar yalnızca bu telefonda kalır.</T>
+      <View style={s.legend}>
+        <Legend color={c.model} label="Model" /><Legend color={c.market} label="Girdiğiniz oran" />
+      </View>
+      {failed ? <Notice>Oranlar kaydedilemedi; uygulama kapanınca silinir.</Notice> : null}
+      {d.markets.map((m, i) => {
+        const text = mine[m.market];
+        return <Market key={m.market} first={i === 0} hasOdds={false} text={text} onOdds={(sel, t) => set(m.market, sel, t)}
+          m={{ ...m, marketProbs: marketProbabilities(m.market, toOdds(text))?.probs ?? null }} />;
+      })}
+    </>
+  );
+}
+
+function Market({ m, first, hasOdds, text, onOdds }: { m: MarketAnalysis; first: boolean; hasOdds: boolean; text?: OddsText; onOdds?: (sel: SelectionId, t: string) => void }) {
+  const c = useTheme();
+  const typed = Object.values(text ?? {});
+  const bad = typed.some((t) => parseOdds(t) == null);
   return (
     <View style={[s.market, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.line, paddingTop: 12 }]}>
       <T kind="strong">{m.title}</T>
       {m.selections.map((x) => {
         const mp = m.model?.[x.id], kp = m.marketProbs?.[x.id];
         return (
-          <View key={x.id} style={s.sel} accessible
+          <View key={x.id} style={s.sel} accessible={hasOdds}
             accessibilityLabel={`${x.label}. ${hasOdds ? `Oran ${x.odds ?? 'yok'}. ` : ''}${mp != null ? `Model ${pct(mp)}. ` : ''}${kp != null ? `Piyasa ${pct(kp)}.` : ''}`}>
             <T style={s.selLabel}>{x.label}</T>
-            <View style={s.bars}><Bar p={mp} color={c.model} />{hasOdds ? <Bar p={kp} color={c.market} /> : null}</View>
+            <View style={s.bars}><Bar p={mp} color={c.model} />{hasOdds || m.marketProbs ? <Bar p={kp} color={c.market} /> : null}</View>
+            {onOdds ? <TextInput value={text?.[x.id] ?? ''} onChangeText={(t) => onOdds(x.id, t)} keyboardType="decimal-pad" maxLength={7}
+              placeholder="Oran" placeholderTextColor={c.sub} accessibilityLabel={`${x.label} oranı`} selectTextOnFocus
+              style={[s.odd, s.oddInput, { color: c.ink, backgroundColor: c.soft, borderColor: text?.[x.id] && parseOdds(text[x.id]) == null ? c.loss : c.line }]} /> : null}
             {hasOdds ? <View style={[s.odd, { backgroundColor: c.soft }]}><T kind="strong" style={s.tab}>{odds(x.odds)}</T></View> : null}
           </View>);
       })}
+      {bad ? <T kind="sub" color={c.loss}>Oranı 1,85 gibi yazın; 1’den büyük olmalı.</T>
+        : typed.length && !m.marketProbs ? <T kind="sub">Yüzde için bu bölümdeki tüm oranları yazın.</T> : null}
       {m.modelNote ? <T kind="sub">Model: {m.modelNote}</T> : null}
       {hasOdds && m.marketNote ? <T kind="sub">Piyasa: {m.marketNote}</T> : null}
       {m.reasons.map((t) => <T key={t} kind="sub" color={c.ink}>{t}</T>)}
@@ -149,7 +182,7 @@ const s = StyleSheet.create({
   legend: { flexDirection: 'row', gap: 16 }, legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 }, dot: { width: 10, height: 10, borderRadius: 3 },
   market: { gap: 7 }, sel: { flexDirection: 'row', alignItems: 'center', gap: 10 }, selLabel: { width: 78, fontSize: 14 }, bars: { flex: 1, gap: 2 },
   barRow: { flexDirection: 'row', alignItems: 'center', gap: 8 }, track: { flex: 1, height: 8, borderRadius: 4, overflow: 'hidden' }, fillBar: { height: 8, borderRadius: 4 },
-  pct: { width: 38, fontSize: 13, textAlign: 'right', fontVariant: ['tabular-nums'] }, odd: { width: 54, height: 40, borderRadius: 8, alignItems: 'center', justifyContent: 'center' }, tab: { fontVariant: ['tabular-nums'] },
+  pct: { width: 38, fontSize: 13, textAlign: 'right', fontVariant: ['tabular-nums'] }, odd: { width: 54, height: 40, borderRadius: 8, alignItems: 'center', justifyContent: 'center' }, oddInput: { width: 64, borderWidth: 1, textAlign: 'center', fontSize: 15, fontWeight: '600' }, tab: { fontVariant: ['tabular-nums'] },
   formRow: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 28 }, badge: { width: 22, height: 22, borderRadius: 6, alignItems: 'center', justifyContent: 'center' }, badgeText: { fontSize: 12 }, date: { width: 76, fontVariant: ['tabular-nums'] },
   h2h: { flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: StyleSheet.hairlineWidth, paddingBottom: 8 },
 });

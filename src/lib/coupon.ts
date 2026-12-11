@@ -1,0 +1,77 @@
+import { PICK, settle, WEAK, type Group, type Score } from '../../shared/picks.ts';
+import type { BulletinRow } from '../../shared/types';
+import { dayKey } from './format.ts';
+
+export interface Leg { matchId: string; kickoff: string; home: string; away: string; league: string; pick: string; p: number }
+export interface Coupon { id: string; style: StyleId; createdAt: string; legs: Leg[] }
+export type StyleId = 'guvenli' | 'dengeli' | 'sonuc' | 'gol' | 'ilkyari' | 'karisik' | 'iyms' | 'surpriz';
+export interface Style { id: StyleId; title: string; about: string; legs: number; min: number; max: number; groups: Group[]; perGroup?: number }
+
+const ALL: Group[] = ['Maç sonucu', 'Çifte şans', 'Gol sayısı', 'Takım golleri', 'İlk yarı'];
+export const STYLES: Style[] = [
+  { id: 'guvenli', title: 'Güvenli', about: 'Tutma ihtimali en yüksek seçimler; oranı düşük olur.', legs: 3, min: 0.72, max: 0.95, groups: ALL },
+  { id: 'dengeli', title: 'Dengeli', about: 'İhtimal ile oran arasında orta yol.', legs: 3, min: 0.55, max: 0.72, groups: ALL },
+  { id: 'karisik', title: 'Karışık', about: 'Her maçtan farklı türde seçim.', legs: 4, min: 0.5, max: 0.85, groups: ALL, perGroup: 1 },
+  { id: 'ilkyari', title: 'İlk yarı', about: 'İlk yarı golleri ve ilk yarı sonucu.', legs: 3, min: 0.4, max: 0.85, groups: ['İlk yarı'] },
+  { id: 'gol', title: 'Goller', about: 'Toplam gol ve takım golü seçimleri.', legs: 4, min: 0.55, max: 0.9, groups: ['Gol sayısı', 'Takım golleri'] },
+  { id: 'sonuc', title: 'Maç sonucu', about: 'Yalnızca 1, X ve 2.', legs: 3, min: 0.45, max: 1, groups: ['Maç sonucu'] },
+  { id: 'iyms', title: 'İY / MS', about: 'İlk yarı ve maç sonucu birlikte; tutması zor.', legs: 2, min: 0.2, max: 1, groups: ['İlk yarı / maç sonucu'] },
+  { id: 'surpriz', title: 'Sürpriz', about: 'Yüksek oranlı, çoğu zaman yatan seçimler.', legs: 3, min: 0.25, max: 0.42, groups: ['Maç sonucu', 'Gol sayısı', 'Takım golleri', 'İlk yarı', 'İlk yarı / maç sonucu'] },
+];
+export const STYLE = Object.fromEntries(STYLES.map((s) => [s.id, s])) as Record<StyleId, Style>;
+
+export type Range = 'bugun' | 'yarin' | 'uc' | 'hafta';
+export const RANGES: { v: Range; label: string }[] = [{ v: 'bugun', label: 'Bugün' }, { v: 'yarin', label: 'Yarın' }, { v: 'uc', label: '3 gün' }, { v: 'hafta', label: '7 gün' }];
+export function inRange(kickoff: string, range: Range, now: number): boolean {
+  if (Date.parse(kickoff) <= now) return false;
+  const day = dayKey(kickoff), after = (n: number) => dayKey(now + n * 86_400_000);
+  if (range === 'bugun') return day === after(0);
+  if (range === 'yarin') return day === after(1);
+  return day < after(range === 'uc' ? 3 : 7);
+}
+
+/** Aynı tohum aynı kuponu verir. */
+function random(seed: number) {
+  let t = (seed + 1) * 0x9e3779b9;
+  return () => { t = (t + 0x6d2b79f5) | 0; let x = Math.imul(t ^ (t >>> 15), 1 | t); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+}
+
+/** Eski veriye dayanan maçlar ve testte zayıf çıkan seçimler kupona girmez; maç başına tek seçim yapılır. */
+export function buildCoupon(rows: BulletinRow[], style: Style, o: { range: Range; legs: number; seed: number; now: number }): Leg[] {
+  const rnd = random(o.seed);
+  const pool: (Leg & { score: number })[] = [];
+  for (const r of rows) {
+    if (!r.picks || r.stale || !inRange(r.kickoff, o.range, o.now)) continue;
+    for (const [pick, p] of Object.entries(r.picks)) {
+      const d = PICK[pick];
+      if (!d || WEAK.has(pick) || !style.groups.includes(d.group) || p < style.min || p > style.max) continue;
+      // İlk kupon en yüksek ihtimallilerden, "başka kupon" biraz daha geniş havuzdan gelir.
+      pool.push({ matchId: r.id, kickoff: r.kickoff, home: r.home, away: r.away, league: r.league, pick, p, score: p - (o.seed ? rnd() * 0.12 : 0) });
+    }
+  }
+  pool.sort((a, b) => b.score - a.score || a.matchId.localeCompare(b.matchId));
+  const legs: Leg[] = [];
+  // Önce çeşitlilik kuralıyla seç; maç yetmezse kuralı gevşet.
+  for (const same of [style.perGroup ?? 99, 99]) for (const maxPick of [Math.max(1, Math.ceil(o.legs / 2)), 99]) for (const c of pool) {
+    if (legs.length >= o.legs) break;
+    if (legs.some((l) => l.matchId === c.matchId)) continue;
+    if (legs.filter((l) => l.pick === c.pick).length >= maxPick || legs.filter((l) => PICK[l.pick]!.group === PICK[c.pick]!.group).length >= same) continue;
+    const { score: _, ...leg } = c;
+    legs.push(leg);
+  }
+  return legs.sort((a, b) => a.kickoff.localeCompare(b.kickoff));
+}
+
+/** Farklı maçlar bağımsız kabul edilir. */
+export const chance = (legs: Leg[]) => legs.reduce((t, l) => t * l.p, 1);
+
+export type State = 'bekliyor' | 'tuttu' | 'yatti';
+export function couponState(legs: Leg[], results: Record<string, Score>): { legs: (boolean | null)[]; state: State } {
+  const each = legs.map((l) => settle(l.pick, results[l.matchId]));
+  return { legs: each, state: each.includes(false) ? 'yatti' : each.every((x) => x === true) ? 'tuttu' : 'bekliyor' };
+}
+
+export function couponText(c: { style: StyleId; legs: Leg[] }, when: (iso: string) => string): string {
+  return [`${STYLE[c.style].title} kupon (Maç Analiz)`, ...c.legs.map((l) => `${when(l.kickoff)}  ${l.home} – ${l.away}: ${PICK[l.pick]!.label} (%${Math.round(l.p * 100)})`),
+    `Modelin verdiği toplam ihtimal: %${Math.round(chance(c.legs) * 100)}. Tahmindir, kesin değildir.`].join('\n');
+}

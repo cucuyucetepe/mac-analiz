@@ -1,7 +1,7 @@
 import type { MarketId, ModelReport, Probs } from '../../shared/types.ts';
 import { brier, outcome } from './brier.ts';
 import { HistoryIndex, MODEL_VERSION, PARAMS, knownAt, predict, type ModelParams } from './model.ts';
-import { MARKET_DEFS } from './odds.ts';
+import { MARKET_DEFS } from '../../shared/odds.ts';
 import type { PredictionStore } from './store.ts';
 import type { StatsMatch } from './providers/types.ts';
 import { DAY } from './time.ts';

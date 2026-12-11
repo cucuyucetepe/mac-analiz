@@ -2,6 +2,9 @@ import { createHash } from 'node:crypto';
 import { DAY } from '../time.ts';
 import type { BulletinProvider, OddsProvider, StatsFixture, StatsSnapshot } from './types.ts';
 
+/** Uygulamaya açılan maç kimliği. */
+export const publicId = (statsId: string) => createHash('sha1').update(statsId).digest('hex').slice(0, 12);
+
 /** Maç programını doğrudan istatistik kaynağının fikstüründen kurar; oran içermez. */
 export class FixtureListProvider implements BulletinProvider {
   private readonly stats: () => StatsSnapshot;
@@ -16,7 +19,7 @@ export class FixtureListProvider implements BulletinProvider {
     const events = s.fixtures.filter((f) => Date.parse(at(f)) > now.getTime() && Date.parse(at(f)) < now.getTime() + this.days * DAY).map((f) => {
       const l = s.leagues.get(f.leagueId)!;
       mapping.leagues.set(f.leagueId, f.leagueId);
-      return { id: createHash('sha1').update(f.id).digest('hex').slice(0, 12), leagueId: f.leagueId, league: l.name, country: l.country,
+      return { id: publicId(f.id), leagueId: f.leagueId, league: l.name, country: l.country,
         kickoff: at(f), timeConfirmed: f.kickoff !== null, home: side(f.homeId), away: side(f.awayId) };
     });
     return { sourceName: s.sourceName, sourceNote: 'Maç programı; resmî İddaa bülteni değildir', demo: false, updatedAt: s.updatedAt, events, mapping };

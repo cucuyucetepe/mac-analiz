@@ -19,6 +19,7 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(path.join(out, 'v1/mac'), { recursive: true });
 const write = (f: string, data: unknown) => writeFileSync(path.join(out, 'v1', f), JSON.stringify(data));
 write('bulten.json', bulletin);
+write('sonuclar.json', service.getResults());
 write('model.json', service.getReport());
 for (const r of bulletin.rows) write(`mac/${r.id}.json`, service.getMatch(r.id));
 writeFileSync(logFile, JSON.stringify(store.exportLive(), null, 0));

@@ -42,7 +42,8 @@ export default function Bulletin() {
         <T accessibilityRole="header" style={s.h1}>{hasOdds ? 'Bülten' : 'Maçlar'}</T>
         {value.data.demo ? <DemoTag /> : null}
         <View style={s.fill} />
-        <Link href="/model" asChild><Pressable hitSlop={10} accessibilityRole="link" style={s.linkTap}><T kind="strong" color={c.accent}>Model karnesi</T></Pressable></Link>
+        <Chip label="Kupon" on onPress={() => router.push('/kupon')} />
+        <Link href="/model" asChild><Pressable hitSlop={10} accessibilityRole="link" style={s.linkTap}><T kind="strong" color={c.accent}>Karne</T></Pressable></Link>
       </View>
       <View style={s.searchRow}>
         <TextInput value={filter.query} onChangeText={(query) => setFilter((f) => ({ ...f, query }))} placeholder="Takım ara" placeholderTextColor={c.sub}

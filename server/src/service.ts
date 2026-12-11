@@ -1,8 +1,10 @@
 import type { BulletinResponse, BulletinRow, FormSummary, MarketAnalysis, MarketId, MatchDetail, ModelReport, PlayedMatch, SourceInfo, TeamForm } from '../../shared/types.ts';
 import { matchEvent, type MatchResult } from './matching.ts';
 import { HistoryIndex, MODEL_VERSION, predict, type Prediction } from './model.ts';
-import { MARKET_DEFS, marketProbabilities } from './odds.ts';
+import { MARKET_DEFS, marketProbabilities } from '../../shared/odds.ts';
 import { buildReasons } from './reasons.ts';
+import type { Score } from '../../shared/picks.ts';
+import { publicId } from './providers/fixtures.ts';
 import { DAY, istanbulDate } from './time.ts';
 import type { PredictionStore } from './store.ts';
 import type { BulletinEvent, BulletinProvider, BulletinSnapshot, OddsProvider, OddsSnapshot, StatsMatch, StatsProvider, StatsSnapshot } from './providers/types.ts';
@@ -90,6 +92,7 @@ export class AnalysisService {
     return {
       id: e.id, kickoff: e.kickoff, timeConfirmed: e.timeConfirmed, leagueId: e.leagueId, league: e.league, country: e.country,
       home: e.home.name, away: e.away.name, msOdds: ms?.odds ?? null, msProbs: prediction?.probs.MS ?? null, stats: match.status,
+      picks: prediction?.picks ? Object.fromEntries(Object.entries(prediction.picks).map(([k, v]) => [k, Math.round(v * 1000) / 1000])) : null,
       stale: (prediction?.staleDays ?? 0) > 21,
       hasPrediction: !!prediction && Object.values(prediction.probs).some(Boolean),
     };
@@ -161,6 +164,12 @@ export class AnalysisService {
       h2h: h2h && { matches: h2h, coverage: `${h2h.length < 5 ? `5 yerine ${h2h.length} kayıt bulundu. ` : ''}Kapsam: ${this.stats.coverage}.` },
       oddsUpdatedAt: odds?.updatedAt ?? null, sources: this.sources(),
     };
+  }
+
+  /** Son günlerin skorları; kayıtlı kuponların sonucu için. */
+  getResults(now = new Date(), days = 30): Record<string, Score> {
+    const from = new Date(now.getTime() - days * DAY).toISOString().slice(0, 10);
+    return Object.fromEntries(this.stats.matches.filter((m) => m.date >= from).map((m) => [publicId(m.id), [m.hg, m.ag, ...(m.ht ?? [])] as Score]));
   }
 
   getReport(): ModelReport | null {

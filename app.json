@@ -14,7 +14,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.cuneytyucetepe.macanaliz",
-      "buildNumber": "2",
+      "buildNumber": "5",
       "appleTeamId": "T7BP29JWSP",
       "config": {
         "usesNonExemptEncryption": false

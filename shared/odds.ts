@@ -1,4 +1,4 @@
-import type { MarketId, Probs, SelectionId } from '../../shared/types.ts';
+import type { MarketId, Probs, SelectionId } from './types.ts';
 
 export const MARKET_DEFS: Record<MarketId, { title: string; selections: { id: SelectionId; label: string }[] }> = {
   MS: { title: 'Maç Sonucu', selections: [{ id: '1', label: 'MS 1' }, { id: 'X', label: 'Beraberlik' }, { id: '2', label: 'MS 2' }] },

@@ -1,5 +1,7 @@
 import type { MarketId, Probs } from '../../shared/types.ts';
+import { PICKS } from '../../shared/picks.ts';
 import type { StatsMatch } from './providers/types.ts';
+import { pickBase, pickProbs, type PickBase } from './picks.ts';
 import { DAY } from './time.ts';
 
 export const MODEL_VERSION = 'gol-1.0.0';
@@ -34,7 +36,7 @@ export function knownAt(m: StatsMatch): number {
 /** Yalnızca sorulan andan önce bilinen sonuçları veren dizin. */
 export class HistoryIndex {
   private readonly byTeam = new Map<string, Entry[]>();
-  private readonly byLeague = new Map<string, { known: number; hg: number; ag: number }[]>();
+  private readonly byLeague = new Map<string, { known: number; hg: number; ag: number; m: StatsMatch }[]>();
   private readonly avgCache = new Map<string, LeagueAvg | null>();
 
   constructor(matches: StatsMatch[]) {
@@ -43,7 +45,7 @@ export class HistoryIndex {
     for (const { m, known } of sorted) {
       push(this.byTeam, m.homeId, { m, known, home: true, gf: m.hg, ga: m.ag });
       push(this.byTeam, m.awayId, { m, known, home: false, gf: m.ag, ga: m.hg });
-      push(this.byLeague, m.leagueId, { known, hg: m.hg, ag: m.ag });
+      push(this.byLeague, m.leagueId, { known, hg: m.hg, ag: m.ag, m });
     }
   }
 
@@ -60,7 +62,7 @@ export class HistoryIndex {
     if (!this.avgCache.has(key)) {
       const rows = (this.byLeague.get(id) ?? []).filter((r) => r.known <= day && r.known > day - WINDOW);
       this.avgCache.set(key, rows.length < MIN_LEAGUE ? null : {
-        n: rows.length,
+        n: rows.length, picks: pickBase(rows.map((r) => r.m)),
         home: rows.reduce((s, r) => s + r.hg, 0) / rows.length,
         away: rows.reduce((s, r) => s + r.ag, 0) / rows.length,
         over: rows.filter((r) => r.hg + r.ag > 2.5).length / rows.length,
@@ -70,11 +72,13 @@ export class HistoryIndex {
     return this.avgCache.get(key)!;
   }
 }
-export interface LeagueAvg { n: number; home: number; away: number; over: number; btts: number }
+export interface LeagueAvg { n: number; home: number; away: number; over: number; btts: number; picks: PickBase }
 
 export interface Prediction {
   expected: { home: number; away: number } | null;
   probs: Record<MarketId, Probs | null>;
+  /** shared/picks.ts kimliği -> olasılık */
+  picks: Record<string, number> | null;
   insufficient: Record<MarketId, string | null>;
   dataCutoff: string | null;
   staleDays: number;
@@ -140,7 +144,7 @@ export function predict(idx: HistoryIndex, q: { leagueId: string; homeId: string
     AU25: why, KG: why,
   };
   const out: Prediction = {
-    expected: null, probs: { MS: null, AU25: null, KG: null }, insufficient,
+    expected: null, probs: { MS: null, AU25: null, KG: null }, picks: null, insufficient,
     dataCutoff: last ? new Date(last).toISOString() : null, staleDays, leagueAvg: avg, h2hCount: h2h.length,
   };
   if (why || !avg) return out;
@@ -168,6 +172,10 @@ export function predict(idx: HistoryIndex, q: { leagueId: string; homeId: string
   probs.AU25 = { ALT: 1 - over, UST: over };
   probs.KG = { VAR: btts, YOK: 1 - btts };
   out.expected = { home: lh, away: la };
+  out.picks = pickProbs(lh, la, p.rho, avg.picks, p.goalBlend);
+  // Aynı tahmin iki yerde farklı görünmesin.
+  Object.assign(out.picks, { ms1: probs.MS['1'], msx: probs.MS.X, ms2: probs.MS['2'], u25: over, a25: 1 - over, kgv: btts, kgy: 1 - btts });
+  if (insufficient.MS) for (const x of PICKS) if (!x.goal) delete out.picks[x.id];
   for (const m of ['MS', 'AU25', 'KG'] as const) out.probs[m] = insufficient[m] ? null : probs[m];
   return out;
 }

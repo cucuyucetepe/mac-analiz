@@ -14,7 +14,10 @@ export interface StatsFixture {
   homeId: string;
   awayId: string;
 }
-export interface StatsMatch extends StatsFixture { hg: number; ag: number }
+export interface StatsMatch extends StatsFixture { hg: number; ag: number;
+  /** İlk yarı skoru; kaynakta yoksa tanımsız. */
+  ht?: [number, number];
+}
 
 export interface StatsSnapshot {
   providerId: string;

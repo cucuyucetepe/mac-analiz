@@ -26,6 +26,8 @@ export interface BulletinRow {
   hasPrediction: boolean;
   /** Tahmin 21 günden eski sonuçlara dayanıyor. */
   stale: boolean;
+  /** Ayrıntılı tahminler: shared/picks.ts kimliği -> olasılık. Eski yayınlarda yoktur. */
+  picks?: Record<string, number> | null;
 }
 
 export interface SourceInfo {

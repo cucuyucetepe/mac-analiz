@@ -8,7 +8,7 @@ export interface FdMatch {
   status: string;
   homeTeam: { id: number; name: string };
   awayTeam: { id: number; name: string };
-  score: { fullTime: { home: number | null; away: number | null } };
+  score: { fullTime: { home: number | null; away: number | null }; halfTime?: { home: number | null; away: number | null } };
 }
 
 // Ücretsiz plandaki ligler. Süper Lig ücretsiz planda yoktur.
@@ -41,7 +41,10 @@ export function overlay(base: StatsSnapshot, leagueId: string, start: number, ro
       // SCHEDULED: gün belli, saat kesin değil.
       kickoff: r.status === 'SCHEDULED' ? null : iso, homeId, awayId };
     const { home, away } = r.score.fullTime;
-    if (r.status === 'FINISHED' && home != null && away != null) base.matches.push({ ...row, hg: home, ag: away });
+    if (r.status === 'FINISHED' && home != null && away != null) {
+      const ht = r.score.halfTime;
+      base.matches.push({ ...row, hg: home, ag: away, ...(ht?.home != null && ht.away != null ? { ht: [ht.home, ht.away] as [number, number] } : {}) });
+    }
     else if (r.status === 'SCHEDULED' || r.status === 'TIMED') base.fixtures.push(row);
   }
 }
