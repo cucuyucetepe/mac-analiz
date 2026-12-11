@@ -9,6 +9,6 @@ if (process.env.BULTEN_URL) throw new Error('Lisanslı bülten uygulamaya gömü
 const details = Object.fromEntries(bulletin.rows.map((r) => [r.id, service.getMatch(r.id)]));
 const dir = path.join(import.meta.dirname, '../../src/data');
 mkdirSync(dir, { recursive: true });
-const out = JSON.stringify({ bulletin, details, report: service.getReport() });
+const out = JSON.stringify({ bulletin, details, report: service.getReport(), standings: service.getStandings() });
 writeFileSync(path.join(dir, 'demo.json'), out);
 console.log(`${bulletin.rows.length} maç, ${(out.length / 1024).toFixed(0)} KB`);

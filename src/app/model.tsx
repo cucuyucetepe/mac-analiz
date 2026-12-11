@@ -2,6 +2,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Card, Center, Notice, T } from '../components/ui';
 import { getReport, useLoad } from '../lib/api';
+import { STYLE, type StyleId } from '../lib/coupon';
 import { num, pct, shortDate } from '../lib/format';
 import { useTheme } from '../lib/theme';
 
@@ -37,6 +38,16 @@ export default function Model() {
           </View>))}
         <T kind="sub">30 maçtan az örneği olan aralıklar gösterilmez.</T>
       </Card>
+      {r.coupons?.rows.length ? (
+        <Card title="Hazır kuponlar ne kadar tuttu?">
+          <T kind="sub">{shortDate(r.coupons.from)} – {shortDate(r.coupons.to)} arasındaki maçlarla, sonuçlar bilinmeden kurulmuş gibi sınandı.</T>
+          {r.coupons.rows.map((x) => (
+            <View key={x.style} style={[s.row, { borderColor: c.line }]}>
+              <T kind="strong">{STYLE[x.style as StyleId]?.title ?? x.style} ({x.legs} maç)</T>
+              <T kind="sub" style={s.tab}>{x.n} kuponun {x.hit} tanesi tuttu: {pct(x.hit / x.n)}. Model {pct(x.expected)} demişti.</T>
+            </View>))}
+          <T kind="sub">Oranlar bilinmediği için kâr ya da zarar hesaplanamaz. Oyuncu kuponu sınanmadı.</T>
+        </Card>) : null}
       <Card title="Uygulamanın kendi tahminleri">
         <T kind="sub">Sonucu beklenen maç: {r.live.pending}</T>
         {r.live.rows.length ? r.live.rows.map((x) => <T key={x.market}>{r.rows.find((y) => y.market === x.market)?.title}: Brier {num(x.brier, 3)} ({x.n} maç)</T>) : <T kind="sub">Henüz sonuçlanan tahmin yok.</T>}

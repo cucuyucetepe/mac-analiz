@@ -6,6 +6,7 @@ import { FootballDataProvider } from './providers/footballData.ts';
 import { FixtureListProvider, noOdds } from './providers/fixtures.ts';
 import { LicensedBulletinProvider, LicensedOddsProvider } from './providers/licensedFeed.ts';
 import { OpenFootballProvider } from './providers/openfootball.ts';
+import { WithSuperLig } from './providers/wikipedia.ts';
 import { AnalysisService, type Providers } from './service.ts';
 import { PredictionStore } from './store.ts';
 
@@ -21,7 +22,7 @@ export function buildProviders(env: Record<string, string | undefined> = process
   return {
     stats: env.API_FOOTBALL_KEY
       ? new ApiFootballProvider(env.API_FOOTBALL_KEY, list(env.API_FOOTBALL_LEAGUES), list(env.API_FOOTBALL_SEASONS))
-      : env.FOOTBALL_DATA_KEY ? new FootballDataProvider(env.FOOTBALL_DATA_KEY, open) : open,
+      : env.FOOTBALL_DATA_KEY ? new WithSuperLig(new FootballDataProvider(env.FOOTBALL_DATA_KEY, open)) : open,
     bulletin: (stats) => free ? new FixtureListProvider(stats, Number(env.GUN ?? 14)) : env.BULTEN_URL && env.BULTEN_KEY
       ? new LicensedBulletinProvider({ name: env.BULTEN_AD ?? 'İddaa bülteni', url: env.BULTEN_URL, key: env.BULTEN_KEY, mappingFile })
       : new DemoBulletinProvider(stats),
@@ -36,6 +37,8 @@ export async function buildService(dbFile = path.join(DATA, 'tahminler.sqlite'),
   mkdirSync(DATA, { recursive: true });
   const reportFile = path.join(DATA, 'backtest-report.json');
   const report = existsSync(reportFile) ? JSON.parse(readFileSync(reportFile, 'utf8')) : null;
+  const couponFile = path.join(DATA, 'kupon-karnesi.json');
+  if (report && existsSync(couponFile)) report.coupons = JSON.parse(readFileSync(couponFile, 'utf8'));
   const service = new AnalysisService(buildProviders(), store, report);
   await service.refreshStats(now);
   await service.refreshBulletin(now);

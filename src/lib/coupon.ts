@@ -2,7 +2,7 @@ import { PICK, settle, WEAK, type Group, type Score } from '../../shared/picks.t
 import type { BulletinRow } from '../../shared/types';
 import { dayKey } from './format.ts';
 
-export interface Leg { matchId: string; kickoff: string; home: string; away: string; league: string; pick: string; p: number; /** Oyuncu seçimi: gol atacak oyuncu. */ player?: string }
+export interface Leg { matchId: string; kickoff: string; home: string; away: string; league: string; pick: string; p: number; /** Oyuncu seçimi: gol atacak oyuncu. */ player?: string; /** Maç saati açıklanmadı. */ noTime?: boolean }
 export interface Coupon { id: string; style: StyleId; createdAt: string; legs: Leg[] }
 export type StyleId = 'guvenli' | 'dengeli' | 'sonuc' | 'gol' | 'ilkyari' | 'iygol' | 'karisik' | 'iyms' | 'donus' | 'kombo' | 'skor' | 'oyuncu' | 'surpriz' | 'kendi';
 export interface Style { id: StyleId; title: string; about: string; legs: number; min: number; max: number; groups: Group[]; perGroup?: number; only?: string[] }
@@ -49,7 +49,7 @@ export function buildCoupon(rows: BulletinRow[], style: Style, o: { range: Range
   const pool: (Leg & { score: number })[] = [];
   for (const r of rows) {
     if (!r.picks || r.stale || !inRange(r.kickoff, o.range, o.now)) continue;
-    const add = (pick: string, p: number, player?: string) => pool.push({ matchId: r.id, kickoff: r.kickoff, home: r.home, away: r.away, league: r.league, pick, p, ...(player ? { player } : {}),
+    const add = (pick: string, p: number, player?: string) => pool.push({ matchId: r.id, kickoff: r.kickoff, home: r.home, away: r.away, league: r.league, pick, p, ...(player ? { player } : {}), ...(r.timeConfirmed === false ? { noTime: true } : {}),
       // İlk kupon en yüksek ihtimallilerden, "başka kupon" biraz daha geniş havuzdan gelir.
       score: p * (o.seed ? 1 - rnd() * 0.3 : 1) });
     if (style.id === 'oyuncu') { for (const x of r.players ?? []) if (x.p >= style.min) add('oyuncu', x.p, x.name); continue; }
@@ -81,7 +81,7 @@ export function couponState(legs: Leg[], results: Record<string, Score>): { legs
   return { legs: each, state: each.includes(false) ? 'yatti' : each.every((x) => x === true) ? 'tuttu' : 'bekliyor' };
 }
 
-export function couponText(c: { style: StyleId; legs: Leg[] }, when: (iso: string) => string): string {
-  return [`${styleTitle(c.style)} kupon (Maç Analiz)`, ...c.legs.map((l) => `${when(l.kickoff)}  ${l.home} – ${l.away}: ${legLabel(l)} (%${Math.round(l.p * 100)})`),
+export function couponText(c: { style: StyleId; legs: Leg[] }, when: (l: Leg) => string): string {
+  return [`${styleTitle(c.style)} kupon (Maç Analiz)`, ...c.legs.map((l) => `${when(l)}  ${l.home} – ${l.away}: ${legLabel(l)} (%${Math.round(l.p * 100)})`),
     `Modelin verdiği toplam ihtimal: %${Math.round(chance(c.legs) * 100)}. Tahmindir, kesin değildir.`].join('\n');
 }

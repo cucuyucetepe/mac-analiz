@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Platform } from 'react-native';
-import type { BulletinResponse, MatchDetail, ModelReport } from '../../shared/types';
+import type { BulletinResponse, MatchDetail, ModelReport, Standing } from '../../shared/types';
 import type { Score } from '../../shared/picks';
 import snapshot from '../data/demo.json';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? (!__DEV__ ? 'https://cucuyucetepe.github.io/mac-analiz' : Platform.OS === 'android' ? 'http://10.0.2.2:8787' : 'http://localhost:8787');
-const offline = snapshot as unknown as { bulletin: BulletinResponse; details: Record<string, MatchDetail>; report: ModelReport | null };
+const offline = snapshot as unknown as { bulletin: BulletinResponse; details: Record<string, MatchDetail>; report: ModelReport | null; standings: Standing[] };
 
 export interface Loaded<T> { data: T; offline: boolean }
 
@@ -38,6 +38,7 @@ export const getBulletin = async (): Promise<Loaded<BulletinResponse>> => {
 };
 export const getMatch = (id: string) => get<MatchDetail>(`/v1/mac/${encodeURIComponent(id)}.json`, () => offline.details[id]);
 export const getResults = () => get<Record<string, Score>>('/v1/sonuclar.json', () => ({}));
+export const getStandings = () => get<Standing[]>('/v1/puan.json', () => offline.standings);
 export const getReport = () => get<ModelReport>('/v1/model.json', () => offline.report);
 
 export function useLoad<T>(load: () => Promise<Loaded<T>>, key: string) {

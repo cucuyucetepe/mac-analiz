@@ -4,19 +4,20 @@ import { Alert, Pressable, ScrollView, Share, StyleSheet, TextInput, View } from
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Score } from '../../shared/picks';
 import { Card, Center, Chip, Notice, Segment, T } from '../components/ui';
-import { getBulletin, getResults, useLoad } from '../lib/api';
+import { getBulletin, getReport, getResults, useLoad } from '../lib/api';
 import { buildCoupon, chance, couponState, couponText, legLabel, RANGES, STYLE, STYLES, type Coupon, type Leg, type Range, styleTitle, type StyleId } from '../lib/coupon';
 import { useCoupons, useDraft } from '../lib/couponFile';
 import { dayChip, dayKey, num, pct, time } from '../lib/format';
 import { useTheme } from '../lib/theme';
 import { parseOdds } from '../lib/userOdds';
 
-const when = (iso: string) => `${dayChip(dayKey(iso))} ${time(iso)}`;
+const when = (l: Leg) => (l.noTime ? `${dayChip(dayKey(l.kickoff))}, gün ve saat kesin değil` : `${dayChip(dayKey(l.kickoff))} ${time(l.kickoff)}`);
 
 export default function Kupon() {
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<'yeni' | 'kendi' | 'kayitli'>(useLocalSearchParams<{ sekme?: string }>().sekme === 'kendi' ? 'kendi' : 'yeni');
   const bulletin = useLoad(getBulletin, 'kupon');
+  const report = useLoad(getReport, 'model');
   const saved = useCoupons();
   const draft = useDraft();
   if (!bulletin.value) return <Center busy={bulletin.busy} text={bulletin.error ?? undefined} onRetry={bulletin.busy ? undefined : bulletin.reload} />;
@@ -24,13 +25,13 @@ export default function Kupon() {
     <ScrollView automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={[s.page, { paddingBottom: insets.bottom + 24 }]}>
       <Segment value={tab} onChange={setTab} options={[{ v: 'yeni', label: 'Hazır' }, { v: 'kendi', label: `Kendim (${draft.legs.length})` }, { v: 'kayitli', label: `Kayıtlı (${saved.list.length})` }]} />
       {saved.failed ? <Notice>Kupon kaydedilemedi; uygulama kapanınca silinir.</Notice> : null}
-      {tab === 'yeni' ? <Builder rows={bulletin.value.data.rows} onSave={saved.add} /> : tab === 'kendi' ? <Own onSave={(k) => { saved.add(k); setTab('kayitli'); }} /> : <SavedList list={saved.list} onRemove={saved.remove} />}
-      <Notice>18 yaş altı bahis oynayamaz. Bunlar model tahminidir; kazanç garantisi yoktur. Kaybetmeyi göze alamayacağınız parayla oynamayın.</Notice>
+      {tab === 'yeni' ? <Builder rows={bulletin.value.data.rows} past={report.value?.data.coupons?.rows ?? []} onSave={saved.add} /> : tab === 'kendi' ? <Own onSave={(k) => { saved.add(k); setTab('kayitli'); }} /> : <SavedList list={saved.list} onRemove={saved.remove} />}
+      <Notice>18 yaş altı bahis oynayamaz. Yalnızca yasal bahis sitelerini kullanın; kaçak sitede oynayana da para cezası var. Bunlar model tahminidir; kazanç garantisi yoktur. Kaybetmeyi göze alamayacağınız parayla oynamayın.</Notice>
     </ScrollView>
   );
 }
 
-function Builder({ rows, onSave }: { rows: Parameters<typeof buildCoupon>[0]; onSave: (c: Coupon) => void }) {
+function Builder({ rows, past, onSave }: { rows: Parameters<typeof buildCoupon>[0]; past: { style: string; legs: number; n: number; hit: number; expected: number }[]; onSave: (c: Coupon) => void }) {
   const c = useTheme();
   const [style, setStyle] = useState<StyleId>('guvenli');
   const [range, setRange] = useState<Range>('uc');
@@ -38,6 +39,7 @@ function Builder({ rows, onSave }: { rows: Parameters<typeof buildCoupon>[0]; on
   const [seed, setSeed] = useState(0);
   const [savedKey, setSavedKey] = useState('');
   const st = STYLE[style];
+  const tested = past.find((x) => x.style === style);
   const key = `${style}|${range}|${count}|${seed}`;
   const legs = useMemo(() => buildCoupon(rows, st, { range, legs: count, seed, now: Date.now() }), [rows, st, range, count, seed]);
   const pick = (id: StyleId) => { setStyle(id); setCount(STYLE[id].legs); setSeed(0); };
@@ -52,6 +54,7 @@ function Builder({ rows, onSave }: { rows: Parameters<typeof buildCoupon>[0]; on
           <Step label="+" hint="Maç ekle" off={count >= 8} onPress={() => setCount((n) => n + 1)} />
         </View>}>
         <T kind="sub">{st.about}</T>
+        {tested ? <T kind="sub">Geçmiş maçlarda sınandı: {tested.legs} maçlık {tested.n} kuponun {tested.hit} tanesi tuttu ({pct(tested.hit / tested.n)}; model {pct(tested.expected)} demişti).</T> : null}
         {legs.map((l) => <LegRow key={l.matchId} l={l} />)}
         {legs.length === 0 ? <T>Bu aralıkta bu kupona uyan maç yok. Gün aralığını genişletin.</T>
           : legs.length < count ? <T kind="sub">Uygun maç az olduğu için {legs.length} maç seçildi.</T> : null}
@@ -66,7 +69,7 @@ function Builder({ rows, onSave }: { rows: Parameters<typeof buildCoupon>[0]; on
           {legs.length ? <Chip label="Paylaş" on={false} onPress={() => void Share.share({ message: couponText({ style, legs }, when) })} /> : null}
         </View>
       </Card>
-      <T kind="sub" color={c.sub}>Süper Lig gibi sonuçları eski kalan maçlar ve geçmiş testte zayıf çıkan seçimler (KG, 2.5 Alt) kupona alınmaz.</T>
+      <T kind="sub" color={c.sub}>Sonuçları eski kalan maçlar ve geçmiş testte zayıf çıkan seçimler (KG, 2.5 Alt) kupona alınmaz.</T>
     </>
   );
 }
@@ -111,7 +114,7 @@ function LegRow({ l, ok }: { l: Leg; ok?: boolean | null }) {
   return (
     <Pressable onPress={() => router.push({ pathname: '/mac/[id]', params: { id: l.matchId } })} accessibilityRole="button" style={[s.leg, { borderColor: c.line }]}>
       <View style={s.flex}>
-        <T kind="sub" numberOfLines={1}>{when(l.kickoff)} · {l.league}</T>
+        <T kind="sub" numberOfLines={1}>{when(l)} · {l.league}</T>
         <T numberOfLines={2}>{l.home} – {l.away}</T>
         <T kind="strong" color={c.accent}>{legLabel(l)}</T>
       </View>

@@ -19,7 +19,7 @@ export function AllPicks({ row }: { row: BulletinRow }) {
   const { legs, has, toggle } = useDraft();
   const [tab, setTab] = useState<Tab>('İlk yarı');
   const picks = row.picks ?? {}, players = row.players ?? [];
-  const base = { matchId: row.id, kickoff: row.kickoff, home: row.home, away: row.away, league: row.league };
+  const base = { matchId: row.id, kickoff: row.kickoff, home: row.home, away: row.away, league: row.league, ...(row.timeConfirmed ? {} : { noTime: true }) };
   const tabs = TABS.filter((t) => (t === 'Oyuncu golü' ? players.length : PICKS.some((p) => p.group === t && picks[p.id] != null)));
   const items: { label: string; sub?: string; leg: Leg }[] = tab === 'Oyuncu golü'
     ? [...players].sort((a, b) => b.p - a.p).map((x) => ({ label: x.name, sub: `${x.team}, ${x.goals} gol`, leg: { ...base, pick: 'oyuncu', p: x.p, player: x.name } }))

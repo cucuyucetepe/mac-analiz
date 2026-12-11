@@ -43,6 +43,7 @@ export default function Bulletin() {
         {value.data.demo ? <DemoTag /> : null}
         <View style={s.fill} />
         <Chip label="Kupon" on onPress={() => router.push('/kupon')} />
+        <Link href="/puan" asChild><Pressable hitSlop={6} accessibilityRole="link" style={s.linkTap}><T kind="strong" color={c.accent}>Puan</T></Pressable></Link>
         <Link href="/model" asChild><Pressable hitSlop={10} accessibilityRole="link" style={s.linkTap}><T kind="strong" color={c.accent}>Karne</T></Pressable></Link>
       </View>
       <View style={s.searchRow}>

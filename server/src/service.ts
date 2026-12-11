@@ -6,6 +6,7 @@ import { buildReasons } from './reasons.ts';
 import type { Score } from '../../shared/picks.ts';
 import { publicId } from './providers/fixtures.ts';
 import { DAY, istanbulDate } from './time.ts';
+import { standings } from './standings.ts';
 import type { PredictionStore } from './store.ts';
 import type { BulletinEvent, BulletinProvider, BulletinSnapshot, OddsProvider, OddsSnapshot, StatsMatch, StatsProvider, StatsSnapshot } from './providers/types.ts';
 
@@ -183,6 +184,8 @@ export class AnalysisService {
     const from = new Date(now.getTime() - days * DAY).toISOString().slice(0, 10);
     return Object.fromEntries(this.stats.matches.filter((m) => m.date >= from).map((m) => [publicId(m.id), [m.hg, m.ag, ...(m.ht ?? [])] as Score]));
   }
+
+  getStandings() { return standings(this.stats); }
 
   getReport(): ModelReport | null {
     if (!this.report) return null;

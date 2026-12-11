@@ -10,6 +10,7 @@
     "sunucu": "node --no-warnings server/src/main.ts",
     "test": "node --no-warnings --test 'server/test/*.test.ts'",
     "geriye-donuk-test": "node --no-warnings server/scripts/backtest.ts",
+    "kupon-testi": "node --no-warnings server/scripts/coupon-test.ts",
     "veri": "node --no-warnings server/scripts/update-data.ts",
     "anlik-goruntu": "GUN=28 DEMO_GUN=28 node --no-warnings --env-file-if-exists=server/.env server/scripts/snapshot.ts",
     "yayinla": "node --no-warnings --env-file-if-exists=server/.env server/scripts/publish.ts",

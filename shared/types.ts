@@ -108,6 +108,8 @@ export interface MatchDetail {
   sources: SourceInfo[];
 }
 
+export interface Standing { leagueId: string; league: string; season: string; rows: { team: string; p: number; w: number; d: number; l: number; gf: number; ga: number; pts: number }[] }
+
 export interface ModelReportRow {
   market: MarketId;
   title: string;
@@ -126,5 +128,7 @@ export interface ModelReport {
   skipped: number;
   rows: ModelReportRow[];
   calibration: { market: MarketId; bucket: string; n: number; predicted: number; actual: number }[];
+  /** Hazır kuponların geriye dönük sınaması. */
+  coupons?: { from: string; to: string; rows: { style: string; legs: number; n: number; hit: number; expected: number }[] } | null;
   live: { pending: number; rows: { market: MarketId; n: number; brier: number }[] };
 }
