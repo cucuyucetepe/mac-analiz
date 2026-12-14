@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { marketProbabilities } from '../../../shared/odds';
 import type { FormSummary, MarketAnalysis, MatchDetail, PlayedMatch, SelectionId, TeamForm } from '../../../shared/types';
 import { AllPicks } from '../../components/AllPicks';
+import { GoalCard } from '../../components/GoalCard';
 import { Sources } from '../../components/Sources';
 import { Card, Center, DemoTag, Notice, Segment, T } from '../../components/ui';
 import { getMatch, useLoad } from '../../lib/api';
@@ -44,6 +45,8 @@ export default function Match() {
       </Card>
 
       {r.picks ? <AllPicks row={r} /> : null}
+
+      {d.form ? <GoalCard home={r.home} away={r.away} form={d.form} /> : null}
 
       <FormCard d={d} />
 

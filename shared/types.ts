@@ -52,6 +52,8 @@ export interface BulletinResponse {
 
 export interface PlayedMatch {
   id: string;
+  /** İlk yarı skoru [ev, dep]; kaynakta yoksa yok. */
+  ht?: [number, number];
   date: string; // YYYY-MM-DD
   competition: string;
   home: string;

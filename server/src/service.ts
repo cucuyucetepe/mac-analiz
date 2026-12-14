@@ -122,6 +122,7 @@ export class AnalysisService {
     return {
       id: m.id, date: m.kickoff ? istanbulDate(m.kickoff) : m.date, competition: this.stats.leagues.get(m.leagueId)!.name,
       home: this.stats.teams.get(m.homeId)!.name, away: this.stats.teams.get(m.awayId)!.name, hg: m.hg, ag: m.ag, isHome: m.homeId === teamId,
+      ...(m.ht ? { ht: m.ht } : {}),
     };
   }
 
