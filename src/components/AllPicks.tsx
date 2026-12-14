@@ -14,7 +14,7 @@ const TABS: Tab[] = ['İlk yarı', 'İlk yarı / maç sonucu', 'Kombo', 'Gol say
 const SORTED: Tab[] = ['İlk yarı / maç sonucu', 'Kombo', 'Skor'];
 
 /** Düşük ihtimalli seçim: oranı yüksek görünse de çoğu zaman yatar. */
-const hard = (p: number) => (p < 0.1 ? 'Çok zor: 10 maçta 1’den az' : p < 0.2 ? 'Zor: 5 maçta 1’den az' : undefined);
+const hard = (p: number) => (p < 0.1 ? 'Çok zor' : p < 0.2 ? 'Zor' : undefined);
 
 /** Bütün tahminler; dokunulan seçim kullanıcının kuponuna eklenir. */
 export function AllPicks({ row }: { row: BulletinRow }) {
@@ -30,7 +30,7 @@ export function AllPicks({ row }: { row: BulletinRow }) {
   if (SORTED.includes(tab)) items.sort((a, b) => b.leg.p - a.leg.p);
   return (
     <Card title="Tüm tahminler" right={legs.length ? <Chip label={`Kuponum (${legs.length})`} on onPress={() => router.push({ pathname: '/kupon', params: { sekme: 'kendi' } })} /> : null}>
-      <T kind="sub">{row.stale ? 'Veri eski olduğu için bu yüzdelere güvenmeyin.' : 'Yüzdeler geçmiş sonuçlarla düzeltildi: %70 denen tahminler 10 maçın yaklaşık 7’sinde tuttu. Dokunduğunuz tahmin kuponunuza eklenir.'}</T>
+      <T kind="sub">{row.stale ? 'Veri eski olduğu için bu yüzdelere güvenmeyin.' : 'Yüzdeler geçmiş sonuçlarla düzeltildi: %70 denen tahminler 10 maçın yaklaşık 7’sinde tuttu. Zor: 5 maçta 1’den az, çok zor: 10 maçta 1’den az tutar. Dokunduğunuz tahmin kuponunuza eklenir.'}</T>
       <View style={s.tabs}>{tabs.map((t) => <Chip key={t} label={t} on={t === tab} onPress={() => setTab(t)} />)}</View>
       <View style={s.grid}>
         {items.slice(0, 24).map(({ label, sub, leg }) => {
