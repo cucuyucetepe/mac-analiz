@@ -12,7 +12,7 @@ const { matches } = await new OpenFootballProvider(path.join(data, 'openfootball
 const idx = new HistoryIndex(matches);
 const acc = new Map(PICKS.map((p) => [p.id, { n: 0, b: 0, base: 0, p: 0, y: 0, hiN: 0, hiP: 0, hiY: 0 }]));
 for (const m of matches.filter((x) => x.date >= from && x.date <= to)) {
-  const pr = predict(idx, { leagueId: m.leagueId, homeId: m.homeId, awayId: m.awayId, at: predictionTime(m) });
+  const pr = predict(idx, { leagueId: m.leagueId, homeId: m.homeId, awayId: m.awayId, at: predictionTime(m) }, undefined, process.env.CAL === '0' ? null : undefined);
   if (!pr.picks) continue;
   for (const d of PICKS) {
     const p = pr.picks[d.id], f = pr.leagueAvg!.picks.freq[d.id];

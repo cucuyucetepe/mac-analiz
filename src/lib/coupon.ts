@@ -9,16 +9,16 @@ export interface Style { id: StyleId; title: string; about: string; legs: number
 
 const ALL: Group[] = ['Maç sonucu', 'Çifte şans', 'Gol sayısı', 'Takım golleri', 'İlk yarı'];
 export const STYLES: Style[] = [
-  { id: 'guvenli', title: 'Güvenli', about: 'Tutma ihtimali en yüksek seçimler; oranı düşük olur.', legs: 3, min: 0.72, max: 0.95, groups: ALL },
+  { id: 'guvenli', title: 'Güvenli', about: 'Tutma ihtimali en yüksek seçimler; oranı düşük olur.', legs: 3, min: 0.72, max: 0.97, groups: ALL },
   { id: 'dengeli', title: 'Dengeli', about: 'İhtimal ile oran arasında orta yol.', legs: 3, min: 0.55, max: 0.72, groups: ALL },
-  { id: 'karisik', title: 'Karışık', about: 'Her maçtan farklı türde seçim.', legs: 4, min: 0.5, max: 0.85, groups: ALL, perGroup: 1 },
-  { id: 'ilkyari', title: 'İlk yarı sonucu', about: 'İlk yarıyı kim önde bitirir; çifte şans dahil.', legs: 3, min: 0.4, max: 0.85, groups: ['İlk yarı'], only: ['iy1', 'iyx', 'iy2', 'iyc1x', 'iyc12', 'iycx2'] },
-  { id: 'iygol', title: 'İlk yarı gol', about: 'İlk yarıda atılacak gol sayısı.', legs: 3, min: 0.35, max: 0.95, groups: ['İlk yarı'], only: ['iyu05', 'iyu15', 'iya15'] },
-  { id: 'gol', title: 'Goller', about: 'Toplam gol ve takım golü seçimleri.', legs: 4, min: 0.55, max: 0.9, groups: ['Gol sayısı', 'Takım golleri'] },
+  { id: 'karisik', title: 'Karışık', about: 'Her maçtan farklı türde seçim.', legs: 4, min: 0.5, max: 0.95, groups: ALL, perGroup: 1 },
+  { id: 'ilkyari', title: 'İlk yarı sonucu', about: 'İlk yarıyı kim önde bitirir; çifte şans dahil.', legs: 3, min: 0.4, max: 0.95, groups: ['İlk yarı'], only: ['iy1', 'iyx', 'iy2', 'iyc1x', 'iyc12', 'iycx2'] },
+  { id: 'iygol', title: 'İlk yarı gol', about: 'İlk yarıda atılacak gol sayısı.', legs: 3, min: 0.35, max: 0.97, groups: ['İlk yarı'], only: ['iyu05', 'iyu15', 'iya15'] },
+  { id: 'gol', title: 'Goller', about: 'Toplam gol ve takım golü seçimleri.', legs: 4, min: 0.55, max: 0.95, groups: ['Gol sayısı', 'Takım golleri'] },
   { id: 'sonuc', title: 'Maç sonucu', about: 'Yalnızca 1, X ve 2.', legs: 3, min: 0.45, max: 1, groups: ['Maç sonucu'] },
   { id: 'iyms', title: 'İY / MS', about: 'İlk yarı ve maç sonucu birlikte; tutması zor.', legs: 2, min: 0.15, max: 1, groups: ['İlk yarı / maç sonucu'] },
   { id: 'donus', title: 'İY / MS ters', about: 'İlk yarı ile maç sonucunun farklı olduğu çok yüksek oranlı seçimler.', legs: 1, min: 0, max: 1, groups: ['İlk yarı / maç sonucu'], only: ['im12', 'im21', 'im1X', 'im2X'] },
-  { id: 'kombo', title: 'Kombo', about: 'Aynı maçta iki şart birden: sonuç ve gol.', legs: 3, min: 0.35, max: 0.85, groups: ['Kombo'] },
+  { id: 'kombo', title: 'Kombo', about: 'Aynı maçta iki şart birden: sonuç ve gol.', legs: 3, min: 0.35, max: 0.95, groups: ['Kombo'] },
   { id: 'oyuncu', title: 'Oyuncu', about: 'Gol atması beklenen oyuncular. Kadro ve sakatlık bilinmez; ilk 11’e bakmadan oynamayın.', legs: 2, min: 0.25, max: 1, groups: [] },
   { id: 'skor', title: 'Skor', about: 'Kesin skor; her 10 denemede yaklaşık 1 tutar.', legs: 1, min: 0.08, max: 1, groups: ['Skor'] },
   { id: 'surpriz', title: 'Sürpriz', about: 'Yüksek oranlı, çoğu zaman yatan seçimler.', legs: 3, min: 0.25, max: 0.42, groups: ['Maç sonucu', 'Gol sayısı', 'Takım golleri', 'İlk yarı', 'İlk yarı / maç sonucu', 'Kombo'] },

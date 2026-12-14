@@ -1,4 +1,4 @@
-// Hazır kuponların geriye dönük sınaması. Her 3 günlük dilimin kuponu yalnızca dilim başlamadan bilinen sonuçlarla kurulur.
+// Hazır kuponların geriye dönük sınaması. Kalibrasyonun kurulduğu dönemden (2025-06 sonuna kadar) sonrası ölçülür. Her 3 günlük dilimin kuponu yalnızca dilim başlamadan bilinen sonuçlarla kurulur.
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { BulletinRow } from '../../shared/types.ts';
@@ -8,12 +8,13 @@ import { HistoryIndex, predict } from '../src/model.ts';
 import { OpenFootballProvider } from '../src/providers/openfootball.ts';
 
 const DAY = 86_400_000;
+const FROM = '2025-07-01';
 const data = path.join(import.meta.dirname, '../data');
 const { matches } = await new OpenFootballProvider(path.join(data, 'openfootball')).load();
 const idx = new HistoryIndex(matches);
 const last = matches.reduce((t, m) => (m.date > t ? m.date : t), '');
 const acc = new Map(STYLES.map((s) => [s.id, { n: 0, hit: 0, p: 0 }]));
-for (let t = Date.parse('2024-07-01T00:00:00Z'); t <= Date.parse(last); t += 3 * DAY) {
+for (let t = Date.parse(`${FROM}T00:00:00Z`); t <= Date.parse(last); t += 3 * DAY) {
   const to = t + 3 * DAY;
   const part = matches.filter((m) => { const d = Date.parse(m.date); return d >= t && d < to; });
   if (part.length < 8) continue;
@@ -39,4 +40,4 @@ for (let t = Date.parse('2024-07-01T00:00:00Z'); t <= Date.parse(last); t += 3 *
 }
 const rows = STYLES.flatMap((s) => { const a = acc.get(s.id)!; return a.n >= 50 ? [{ style: s.id, legs: s.legs, n: a.n, hit: a.hit, expected: Math.round((a.p / a.n) * 1000) / 1000 }] : []; });
 console.table(rows.map((r) => ({ ...r, gerçek: (r.hit / r.n).toFixed(3) })));
-writeFileSync(path.join(data, 'kupon-karnesi.json'), JSON.stringify({ from: '2024-07-01', to: last, rows }));
+writeFileSync(path.join(data, 'kupon-karnesi.json'), JSON.stringify({ from: FROM, to: last, rows }));

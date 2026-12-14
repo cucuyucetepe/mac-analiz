@@ -13,6 +13,9 @@ type Tab = Group | 'Oyuncu golü';
 const TABS: Tab[] = ['İlk yarı', 'İlk yarı / maç sonucu', 'Kombo', 'Gol sayısı', 'Maç sonucu', 'Çifte şans', 'Karşılıklı gol', 'Takım golleri', 'Yarılar', 'Gol aralığı', 'Skor', 'Oyuncu golü'];
 const SORTED: Tab[] = ['İlk yarı / maç sonucu', 'Kombo', 'Skor'];
 
+/** Düşük ihtimalli seçim: oranı yüksek görünse de çoğu zaman yatar. */
+const hard = (p: number) => (p < 0.1 ? 'Çok zor: 10 maçta 1’den az' : p < 0.2 ? 'Zor: 5 maçta 1’den az' : undefined);
+
 /** Bütün tahminler; dokunulan seçim kullanıcının kuponuna eklenir. */
 export function AllPicks({ row }: { row: BulletinRow }) {
   const c = useTheme();
@@ -23,11 +26,11 @@ export function AllPicks({ row }: { row: BulletinRow }) {
   const tabs = TABS.filter((t) => (t === 'Oyuncu golü' ? players.length : PICKS.some((p) => p.group === t && picks[p.id] != null)));
   const items: { label: string; sub?: string; leg: Leg }[] = tab === 'Oyuncu golü'
     ? [...players].sort((a, b) => b.p - a.p).map((x) => ({ label: x.name, sub: `${x.team}, ${x.goals} gol`, leg: { ...base, pick: 'oyuncu', p: x.p, player: x.name } }))
-    : PICKS.filter((p) => p.group === tab && picks[p.id] != null).map((p) => ({ label: p.label, leg: { ...base, pick: p.id, p: picks[p.id]! } }));
+    : PICKS.filter((p) => p.group === tab && picks[p.id] != null).map((p) => ({ label: p.label, sub: hard(picks[p.id]!), leg: { ...base, pick: p.id, p: picks[p.id]! } }));
   if (SORTED.includes(tab)) items.sort((a, b) => b.leg.p - a.leg.p);
   return (
     <Card title="Tüm tahminler" right={legs.length ? <Chip label={`Kuponum (${legs.length})`} on onPress={() => router.push({ pathname: '/kupon', params: { sekme: 'kendi' } })} /> : null}>
-      <T kind="sub">{row.stale ? 'Veri eski olduğu için bu yüzdelere güvenmeyin.' : 'Dokunduğunuz tahmin kuponunuza eklenir.'}</T>
+      <T kind="sub">{row.stale ? 'Veri eski olduğu için bu yüzdelere güvenmeyin.' : 'Yüzdeler geçmiş sonuçlarla düzeltildi: %70 denen tahminler 10 maçın yaklaşık 7’sinde tuttu. Dokunduğunuz tahmin kuponunuza eklenir.'}</T>
       <View style={s.tabs}>{tabs.map((t) => <Chip key={t} label={t} on={t === tab} onPress={() => setTab(t)} />)}</View>
       <View style={s.grid}>
         {items.slice(0, 24).map(({ label, sub, leg }) => {

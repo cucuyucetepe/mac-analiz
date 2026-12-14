@@ -3,8 +3,9 @@ import { PICKS } from '../../shared/picks.ts';
 import type { StatsMatch } from './providers/types.ts';
 import { pickBase, pickProbs, type PickBase } from './picks.ts';
 import { DAY } from './time.ts';
+import { CALIBRATION, calibrate, type Calibration } from './calibration.ts';
 
-export const MODEL_VERSION = 'gol-1.0.0';
+export const MODEL_VERSION = 'gol-1.1.0';
 
 export interface ModelParams {
   halfLifeDays: number; // maçın ağırlığının yarılanma süresi
@@ -123,7 +124,7 @@ export function scoreMatrixProbs(lh: number, la: number, rho: number): Record<Ma
   return { MS: { '1': h, X: d, '2': 1 - h - d }, AU25: { ALT: 1 - over, UST: over }, KG: { VAR: btts, YOK: 1 - btts } };
 }
 
-export function predict(idx: HistoryIndex, q: { leagueId: string; homeId: string; awayId: string; at: number }, p: ModelParams = PARAMS): Prediction {
+export function predict(idx: HistoryIndex, q: { leagueId: string; homeId: string; awayId: string; at: number }, p: ModelParams = PARAMS, cal: Calibration | null = CALIBRATION): Prediction {
   const { at } = q;
   const recent = (id: string) => idx.team(id, at).filter((e) => at - e.known < WINDOW);
   const H = recent(q.homeId), A = recent(q.awayId);
@@ -172,9 +173,15 @@ export function predict(idx: HistoryIndex, q: { leagueId: string; homeId: string
   probs.AU25 = { ALT: 1 - over, UST: over };
   probs.KG = { VAR: btts, YOK: 1 - btts };
   out.expected = { home: lh, away: la };
-  out.picks = pickProbs(lh, la, p.rho, avg.picks, p.goalBlend);
+  const raw = pickProbs(lh, la, p.rho, avg.picks, p.goalBlend);
   // Aynı tahmin iki yerde farklı görünmesin.
-  Object.assign(out.picks, { ms1: probs.MS['1'], msx: probs.MS.X, ms2: probs.MS['2'], u25: over, a25: 1 - over, kgv: btts, kgy: 1 - btts });
+  Object.assign(raw, { ms1: probs.MS['1'], msx: probs.MS.X, ms2: probs.MS['2'], u25: over, a25: 1 - over, kgv: btts, kgy: 1 - btts });
+  // Model emin olduğu maçlarda yüzdeyi düşük veriyordu; geçmiş sonuçlara göre düzeltilir.
+  out.picks = calibrate(raw, cal);
+  const c = out.picks;
+  probs.MS = { '1': c.ms1!, X: c.msx!, '2': c.ms2! };
+  probs.AU25 = { ALT: c.a25!, UST: c.u25! };
+  probs.KG = { VAR: c.kgv!, YOK: c.kgy! };
   if (insufficient.MS) for (const x of PICKS) if (!x.goal) delete out.picks[x.id];
   for (const m of ['MS', 'AU25', 'KG'] as const) out.probs[m] = insufficient[m] ? null : probs[m];
   return out;
