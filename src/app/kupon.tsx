@@ -34,7 +34,11 @@ export default function Kupon() {
 function Builder({ rows, past, onSave }: { rows: Parameters<typeof buildCoupon>[0]; past: { style: string; legs: number; n: number; hit: number; expected: number }[]; onSave: (c: Coupon) => void }) {
   const c = useTheme();
   const [style, setStyle] = useState<StyleId>('guvenli');
-  const [range, setRange] = useState<Range>('uc');
+  const [range, setRange] = useState<Range>(() => {
+    // Hafta içi üç günde maç olmayabilir; ekran boş açılmasın.
+    const now = Date.now();
+    return buildCoupon(rows, STYLE.guvenli, { range: 'uc', legs: STYLE.guvenli.legs, seed: 0, now }).length >= STYLE.guvenli.legs ? 'uc' : 'hafta';
+  });
   const [count, setCount] = useState(STYLE.guvenli.legs);
   const [seed, setSeed] = useState(0);
   const [savedKey, setSavedKey] = useState('');
@@ -54,7 +58,7 @@ function Builder({ rows, past, onSave }: { rows: Parameters<typeof buildCoupon>[
           <Step label="+" hint="Maç ekle" off={count >= 8} onPress={() => setCount((n) => n + 1)} />
         </View>}>
         <T kind="sub">{st.about}</T>
-        {tested ? <T kind="sub">Geçmiş maçlarda sınandı: {tested.legs} maçlık {tested.n} kuponun {tested.hit} tanesi tuttu ({pct(tested.hit / tested.n)}; model {pct(tested.expected)} demişti).</T> : null}
+        {tested ? <T kind="sub">Geçmiş maçlarda sınandı: {tested.legs} maçlık {tested.n} kuponun {tested.hit} tanesi tuttu ({pct(tested.hit / tested.n)}; model {pct(tested.expected)} demişti). Kupon ayarları da aynı maçlarla seçildi; yeni maçlarda sonuç daha düşük olabilir.</T> : null}
         {legs.map((l) => <LegRow key={l.matchId} l={l} />)}
         {legs.length === 0 ? <T>Bu aralıkta bu kupona uyan maç yok. Gün aralığını genişletin.</T>
           : legs.length < count ? <T kind="sub">Uygun maç az olduğu için {legs.length} maç seçildi.</T> : null}

@@ -85,7 +85,7 @@ export class AnalysisService {
 
   private notice(): string | null {
     if (this.bulletin.demo) return 'Bülten ve oranlar örnektir, gerçek İddaa verisi değildir. Takım sonuçları gerçektir.';
-    return this.odds.sourceName ? null : 'Yüzdeler model tahminidir. İddaa oranı içermez.';
+    return this.odds.sourceName ? null : 'Yüzdeler model tahminidir. Bahis oranı içermez.';
   }
 
   /** Takımın gol beklentisi × oyuncunun takım golleri içindeki payı (az veride küçültülür). Kadro bilgisi yoktur. */

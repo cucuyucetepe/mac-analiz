@@ -1,5 +1,5 @@
 // Günlük statik yayın: npm run yayinla  ->  yayin/v1/*.json
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { buildService } from '../src/config.ts';
 import { PredictionStore } from '../src/store.ts';
@@ -17,6 +17,7 @@ if (bulletin.demo) throw new Error('Demo veri yayınlanamaz');
 const out = path.join(root, 'yayin');
 rmSync(out, { recursive: true, force: true });
 mkdirSync(path.join(out, 'v1/mac'), { recursive: true });
+cpSync(path.join(root, 'sayfalar'), out, { recursive: true }); // gizlilik ve destek
 const write = (f: string, data: unknown) => writeFileSync(path.join(out, 'v1', f), JSON.stringify(data));
 write('bulten.json', bulletin);
 write('sonuclar.json', service.getResults());
