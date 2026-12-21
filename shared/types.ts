@@ -16,6 +16,10 @@ export interface BulletinRow {
   id: string;
   kickoff: string; // ISO UTC
   timeConfirmed: boolean;
+  /** tahmini: kickoff açıklanan ama kesinleşmemiş saat. hafta: yalnızca maçın oynanacağı hafta belli; kickoff o haftanın günü. */
+  timing?: 'tahmini' | 'hafta';
+  /** Maçın listeden düşeceği an; yoksa kickoff. */
+  until?: string;
   leagueId: string;
   league: string;
   country: string;

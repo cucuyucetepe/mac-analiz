@@ -34,7 +34,7 @@ async function get<T>(path: string, fallback: () => T | null | undefined): Promi
 export const getBulletin = async (): Promise<Loaded<BulletinResponse>> => {
   const r = await get<BulletinResponse>('/v1/bulten.json', () => offline.bulletin);
   // Günlük yayın ve gömülü demo eskidikçe başlamış maçlar listeden düşer.
-  return { ...r, data: { ...r.data, rows: r.data.rows.filter((x) => Date.parse(x.kickoff) > Date.now()) } };
+  return { ...r, data: { ...r.data, rows: r.data.rows.filter((x) => Date.parse(x.until ?? x.kickoff) > Date.now()) } };
 };
 export const getMatch = (id: string) => get<MatchDetail>(`/v1/mac/${encodeURIComponent(id)}.json`, () => offline.details[id]);
 export const getResults = () => get<Record<string, Score>>('/v1/sonuclar.json', () => ({}));

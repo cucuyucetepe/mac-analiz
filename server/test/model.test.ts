@@ -79,3 +79,15 @@ test('geriye dönük test her tahminin zamanını ve sonucunu kaydeder', () => {
   for (const x of s.all()) { assert.ok(String(x.data_cutoff) <= String(x.predicted_at)); assert.ok(x.outcome); assert.ok(String(x.predicted_at) < String(x.kickoff)); }
   assert.equal(r.rows[0]!.n, s.summary('geriye-donuk', r.modelVersion).find((x) => x.market === 'MS')!.n);
 });
+
+test('maç maç güncellenen puanlar yalnızca o ana dek bilinen sonuçları kullanır', () => {
+  const idx = new HistoryIndex(M);
+  const r = idx.ratings(PARAMS);
+  const before = r.expected('x.1', 'a', 'b', at)!;
+  // Sonradan eklenen farklı sonuçlar o anki beklentiyi değiştirmez.
+  const later = [...M, ...season('2026-05-01T17:00:00.000Z', 30).map((m) => ({ ...m, id: `z${m.id}`, hg: 0, ag: 4 }))];
+  assert.deepEqual(new HistoryIndex(later).ratings(PARAMS).expected('x.1', 'a', 'b', at), before);
+  // Güçlü takım (a) evinde daha çok gol bekler; hiç oynamamış takım için tahmin yok.
+  assert.ok(before.home > before.away);
+  assert.equal(r.expected('x.1', 'a', 'yok', at), null);
+});

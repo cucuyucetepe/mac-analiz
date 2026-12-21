@@ -45,6 +45,8 @@ export class WithSuperLig implements StatsProvider {
 
   async load(now = new Date()): Promise<StatsSnapshot> {
     const s = await this.base.load(now);
+    // openfootball Süper Lig'de her haftanın maçlarını tek bir güne, saatsiz yazar; asıl gün ve saat bilinmez.
+    for (const f of s.fixtures) if (f.leagueId === LEAGUE && !f.kickoff) f.timing = 'hafta';
     const start = seasonStart(now), yy = String((start + 1) % 100).padStart(2, '0');
     try {
       const q = new URLSearchParams({ action: 'parse', page: `${start}–${yy} Süper Lig`, prop: 'wikitext', format: 'json', formatversion: '2', redirects: '1' });

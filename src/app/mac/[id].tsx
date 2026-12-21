@@ -9,7 +9,7 @@ import { GoalCard } from '../../components/GoalCard';
 import { Sources } from '../../components/Sources';
 import { Card, Center, DemoTag, Notice, Segment, T } from '../../components/ui';
 import { getMatch, useLoad } from '../../lib/api';
-import { dateTime, dayKey, dayTitle, num, odds, pct, shortDate, time } from '../../lib/format';
+import { dateTime, dayKey, dayTitle, kickoffText, num, odds, pct, shortDate, time } from '../../lib/format';
 import { useUserOdds } from '../../lib/oddsFile';
 import { useTheme } from '../../lib/theme';
 import { parseOdds, toOdds, type OddsText } from '../../lib/userOdds';
@@ -30,7 +30,7 @@ export default function Match() {
         <T kind="sub">{r.country} · {r.league}</T>
         <T accessibilityRole="header" style={s.team}>{r.home}</T>
         <T style={s.team}>{r.away}</T>
-        <T kind="sub">{dayTitle(dayKey(r.kickoff))}, {r.timeConfirmed ? time(r.kickoff) : 'saat belli değil'}</T>
+        <T kind="sub">{kickoffText(r).long}</T>
       </View>
       {value.offline ? <Notice>Kayıtlı veriler gösteriliyor; sonradan oynanan maçları içermez.</Notice> : null}
       {d.matching.status !== 'matched' ? <Notice>{d.matching.status === 'ambiguous' ? 'Eşleşme belirsiz' : 'İstatistik yok'}: {d.matching.reason}</Notice> : null}

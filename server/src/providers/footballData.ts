@@ -40,8 +40,9 @@ export function overlay(base: StatsSnapshot, leagueId: string, start: number, ro
     const homeId = team(r.homeTeam), awayId = team(r.awayTeam);
     const iso = new Date(r.utcDate).toISOString();
     const row: StatsFixture = { id: `of:${leagueId}:${season}:${homeId}:${awayId}`, leagueId, season, date: istanbulDate(iso),
-      // SCHEDULED: gün belli, saat kesin değil.
-      kickoff: r.status === 'SCHEDULED' ? null : iso, homeId, awayId };
+      homeId, awayId,
+      // SCHEDULED: saat açıklanmış olabilir ama kesin değil; 00:00 UTC saat bilinmiyor demektir.
+      ...(r.status !== 'SCHEDULED' ? { kickoff: iso } : iso.endsWith('T00:00:00.000Z') ? { kickoff: null } : { kickoff: iso, timing: 'tahmini' as const }) };
     const { home, away } = r.score.fullTime;
     if (r.status === 'FINISHED' && home != null && away != null) {
       const ht = r.score.halfTime;

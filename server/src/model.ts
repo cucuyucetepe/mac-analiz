@@ -5,7 +5,7 @@ import { pickBase, pickProbs, type PickBase } from './picks.ts';
 import { DAY } from './time.ts';
 import { CALIBRATION, calibrate, type Calibration } from './calibration.ts';
 
-export const MODEL_VERSION = 'gol-1.1.0';
+export const MODEL_VERSION = 'gol-1.2.0';
 
 export interface ModelParams {
   halfLifeDays: number; // maçın ağırlığının yarılanma süresi
@@ -15,9 +15,15 @@ export interface ModelParams {
   h2hCap: number; // H2H'nin gol beklentisine azami etkisi (log ölçeği)
   rho: number; // Dixon-Coles düşük skor düzeltmesi
   goalBlend: number; // gol marketlerinde modelin payı; kalanı lig sıklığı
+  onlineK: number; // maç başına güç puanı adımı (gol - beklenen gol)
+  onlineShrink: number; // 40 günden uzun aradan sonra puanların korunan payı
+  onlinePromo: number; // bir lig basamağının log-gol farkı
+  onlineMix: number; // beklenen golde maç maç güncellenen puanların payı
 }
 // 2023-24 ve 2024-25 sezonlarında seçildi; 2025-26 sonrası yalnızca ölçüm için (scripts/backtest.ts).
-export const PARAMS: ModelParams = { halfLifeDays: 365, priorMatches: 8, venueWeight: 0.3, formExponent: 0.1, h2hCap: 0.05, rho: -0.06, goalBlend: 0.75 };
+// online*: 2023-07 – 2025-06'da seçildi (2025-26'da MS Brier 0.6005 -> 0.5985, kalibrasyon öncesi).
+export const PARAMS: ModelParams = { halfLifeDays: 365, priorMatches: 8, venueWeight: 0.3, formExponent: 0.1, h2hCap: 0.05, rho: -0.06, goalBlend: 0.75,
+  onlineK: 0.025, onlineShrink: 0.9, onlinePromo: 0.3, onlineMix: 0.5 };
 
 export const MIN_TEAM = 6;
 export const MIN_VENUE = 3;
@@ -34,14 +40,73 @@ export function knownAt(m: StatsMatch): number {
   return m.kickoff ? Date.parse(m.kickoff) + 2.5 * 3600_000 : Date.parse(`${m.date}T06:00:00Z`) + DAY;
 }
 
+const ONLINE_HOME = 0.002; // lig gol ortalamasının maç başına adımı
+const LONG_BREAK = 40 * DAY;
+const tierOf = (l: string) => Number(l.split('.')[1] ?? 1);
+
+interface RatingState { t: number; att: number; dfn: number; league: string }
+
+/**
+ * Maç maç güncellenen Poisson güç puanları: her sonuçtan sonra hücum ve savunma log-puanı (gol - beklenen gol) kadar kayar.
+ * Her güncellemeden sonraki durum saklanır; böylece herhangi bir an için yalnızca o ana dek bilinen sonuçlar kullanılır.
+ */
+export class OnlineRatings {
+  private readonly team = new Map<string, RatingState[]>();
+  private readonly league = new Map<string, { t: number; mh: number; ma: number }[]>();
+  private readonly p: ModelParams;
+
+  constructor(sorted: { m: StatsMatch; known: number }[], p: ModelParams) {
+    this.p = p;
+    const cur = new Map<string, RatingState>(), mu = new Map<string, { mh: number; ma: number }>();
+    const enter = (id: string, league: string, t: number): RatingState => {
+      const prev = cur.get(id);
+      if (!prev) return { t, att: tierOf(league) === 1 ? -p.onlinePromo : 0, dfn: tierOf(league) === 1 ? -p.onlinePromo : 0, league };
+      const d = (tierOf(league) - tierOf(prev.league)) * p.onlinePromo; // + : küme düştü
+      const k = t - prev.t > LONG_BREAK ? p.onlineShrink : 1; // yaz arasında ortalamaya doğru
+      return { t, att: (prev.att + d) * k, dfn: (prev.dfn + d) * k, league };
+    };
+    for (const { m, known: t } of sorted) {
+      const L = mu.get(m.leagueId) ?? { mh: Math.log(1.5), ma: Math.log(1.2) };
+      const h = enter(m.homeId, m.leagueId, t), a = enter(m.awayId, m.leagueId, t);
+      const gh = Math.min(m.hg, 6) - Math.exp(L.mh + h.att - a.dfn), ga = Math.min(m.ag, 6) - Math.exp(L.ma + a.att - h.dfn);
+      const nh = { t, att: h.att + p.onlineK * gh, dfn: h.dfn - p.onlineK * ga, league: m.leagueId };
+      const na = { t, att: a.att + p.onlineK * ga, dfn: a.dfn - p.onlineK * gh, league: m.leagueId };
+      const nl = { t, mh: L.mh + ONLINE_HOME * gh, ma: L.ma + ONLINE_HOME * ga };
+      cur.set(m.homeId, nh); cur.set(m.awayId, na); mu.set(m.leagueId, nl);
+      for (const [map, k, v] of [[this.team, m.homeId, nh], [this.team, m.awayId, na], [this.league, m.leagueId, nl]] as const) {
+        const arr = (map as Map<string, unknown[]>).get(k); if (arr) arr.push(v); else (map as Map<string, unknown[]>).set(k, [v]);
+      }
+    }
+  }
+
+  private static last<T extends { t: number }>(arr: T[] | undefined, at: number): T | null {
+    if (!arr?.length || arr[0]!.t > at) return null;
+    let lo = 0, hi = arr.length - 1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (arr[mid]!.t <= at) lo = mid; else hi = mid - 1; }
+    return arr[lo]!;
+  }
+
+  /** Beklenen goller; iki takımdan biri hiç oynamamışsa null. */
+  expected(leagueId: string, homeId: string, awayId: string, at: number): { home: number; away: number } | null {
+    const h = OnlineRatings.last(this.team.get(homeId), at), a = OnlineRatings.last(this.team.get(awayId), at);
+    const L = OnlineRatings.last(this.league.get(leagueId), at);
+    if (!h || !a || !L) return null;
+    const adj = (s: RatingState) => (tierOf(leagueId) - tierOf(s.league)) * this.p.onlinePromo;
+    return { home: Math.exp(L.mh + h.att + adj(h) - a.dfn - adj(a)), away: Math.exp(L.ma + a.att + adj(a) - h.dfn - adj(h)) };
+  }
+}
+
 /** Yalnızca sorulan andan önce bilinen sonuçları veren dizin. */
 export class HistoryIndex {
   private readonly byTeam = new Map<string, Entry[]>();
   private readonly byLeague = new Map<string, { known: number; hg: number; ag: number; m: StatsMatch }[]>();
   private readonly avgCache = new Map<string, LeagueAvg | null>();
+  private readonly sorted: { m: StatsMatch; known: number }[];
+  private readonly online = new Map<string, OnlineRatings>();
 
   constructor(matches: StatsMatch[]) {
     const sorted = matches.map((m) => ({ m, known: knownAt(m) })).sort((a, b) => a.known - b.known);
+    this.sorted = sorted;
     const push = <T>(map: Map<string, T[]>, k: string, v: T) => { const a = map.get(k); if (a) a.push(v); else map.set(k, [v]); };
     for (const { m, known } of sorted) {
       push(this.byTeam, m.homeId, { m, known, home: true, gf: m.hg, ga: m.ag });
@@ -53,6 +118,13 @@ export class HistoryIndex {
   /** En yeni önce. */
   team(id: string, at: number): Entry[] {
     return (this.byTeam.get(id) ?? []).filter((e) => e.known <= at).reverse();
+  }
+  /** Parametre başına bir kez kurulur. */
+  ratings(p: ModelParams): OnlineRatings {
+    const key = `${p.onlineK}|${p.onlineShrink}|${p.onlinePromo}`;
+    let r = this.online.get(key);
+    if (!r) { r = new OnlineRatings(this.sorted, p); this.online.set(key, r); }
+    return r;
   }
   h2h(a: string, b: string, at: number): Entry[] {
     return this.team(a, at).filter((e) => (e.home ? e.m.awayId : e.m.homeId) === b);
@@ -165,6 +237,12 @@ export function predict(idx: HistoryIndex, q: { leagueId: string; homeId: string
   const shift = Math.max(-p.h2hCap, Math.min(p.h2hCap, 0.04 * (num / (den + 4))));
   lh = Math.min(5, Math.max(0.2, lh * Math.exp(shift)));
   la = Math.min(5, Math.max(0.2, la * Math.exp(-shift)));
+  // İki yöntemin geometrik ortalaması: biri son iki yılın ağırlıklı ortalaması, öbürü maç maç güncellenen puanlar.
+  const on = p.onlineMix > 0 ? idx.ratings(p).expected(q.leagueId, q.homeId, q.awayId, at) : null;
+  if (on) {
+    lh = Math.min(5, Math.max(0.2, lh ** (1 - p.onlineMix) * on.home ** p.onlineMix));
+    la = Math.min(5, Math.max(0.2, la ** (1 - p.onlineMix) * on.away ** p.onlineMix));
+  }
 
   const probs = scoreMatrixProbs(lh, la, p.rho);
   // Gol marketlerinde tek başına model aşırı emin; lig sıklığına doğru yumuşatılır.

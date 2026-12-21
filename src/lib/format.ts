@@ -12,6 +12,13 @@ export const time = (iso: string) => { const d = tr(iso); return `${two(d.getUTC
 export const dateTime = (iso: string | null) => (iso ? `${shortDate(dayKey(iso))} ${time(iso)}` : 'bilinmiyor');
 export const shortDate = (day: string) => day.split('-').reverse().join('.');
 
+/** Maç saatinin listede ve maç sayfasında nasıl yazılacağı: kısa ve uzun hâli. */
+export function kickoffText(r: { kickoff: string; timeConfirmed: boolean; timing?: 'tahmini' | 'hafta' }): { short: string; long: string } {
+  if (r.timing === 'hafta') { const d = new Date(`${dayKey(r.kickoff)}T00:00:00Z`); return { short: 'Gün belli değil', long: `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} civarındaki hafta sonu; gün ve saat belli değil` }; }
+  if (r.timing === 'tahmini') return { short: `~${time(r.kickoff)}`, long: `${dayTitle(dayKey(r.kickoff))}, ${time(r.kickoff)} (saat kesinleşmedi)` };
+  return r.timeConfirmed ? { short: time(r.kickoff), long: `${dayTitle(dayKey(r.kickoff))}, ${time(r.kickoff)}` } : { short: 'Saat yok', long: `${dayTitle(dayKey(r.kickoff))}, saat belli değil` };
+}
+
 const relative = (day: string) => {
   const now = Date.now();
   return day === dayKey(now) ? 'Bugün' : day === dayKey(now + 86_400_000) ? 'Yarın' : null;

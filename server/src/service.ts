@@ -102,7 +102,7 @@ export class AnalysisService {
   private row({ event: e, match, prediction }: Entry): BulletinRow {
     const ms = this.odds.byEvent.get(e.id)?.markets.find((m) => m.market === 'MS');
     return {
-      id: e.id, kickoff: e.kickoff, timeConfirmed: e.timeConfirmed, leagueId: e.leagueId, league: e.league, country: e.country,
+      id: e.id, kickoff: e.kickoff, timeConfirmed: e.timeConfirmed, ...(e.timing ? { timing: e.timing } : {}), ...(e.until ? { until: e.until } : {}), leagueId: e.leagueId, league: e.league, country: e.country,
       home: e.home.name, away: e.away.name, msOdds: ms?.odds ?? null, msProbs: prediction?.probs.MS ?? null, stats: match.status,
       players: this.players(match, prediction),
       picks: prediction?.picks ? Object.fromEntries(Object.entries(prediction.picks).map(([k, v]) => [k, Math.round(v * 1000) / 1000])) : null,

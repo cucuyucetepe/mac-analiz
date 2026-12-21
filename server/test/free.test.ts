@@ -15,7 +15,10 @@ test('football-data güncel sezonun üzerine yazar, aynı adlı takımı birleş
   const s = base();
   overlay(s, 'es.1', 2026, [fd('FINISHED', 'FC Barcelona', 'Real Betis Balompié', 2, 1), fd('SCHEDULED', 'Real Betis Balompié', 'FC Barcelona'), fd('POSTPONED', 'FC Barcelona', 'Yeni SK')]);
   assert.deepEqual(s.matches.map((m) => [m.homeId, m.hg, m.ag]), [['of:es:fc-barcelona', 2, 1]]);
-  assert.deepEqual(s.fixtures.map((f) => [f.homeId, f.kickoff]), [['of:es:betis', null]]);
+  // SCHEDULED maçın açıklanmış saati korunur ama kesin sayılmaz.
+  assert.deepEqual(s.fixtures.map((f) => [f.homeId, f.kickoff, f.timing]), [['of:es:betis', '2026-12-13T20:00:00.000Z', 'tahmini']]);
+  const t = base(); overlay(t, 'es.1', 2026, [{ ...fd('SCHEDULED', 'FC Barcelona', 'Real Betis Balompié'), utcDate: '2027-02-13T00:00:00Z' }]);
+  assert.deepEqual(t.fixtures.map((f) => [f.kickoff, f.timing]), [[null, undefined]]);
   assert.ok(s.teams.has('fd:2'));
   assert.equal(seasonStart(new Date('2027-03-01')), 2026);
 });
@@ -39,4 +42,19 @@ test('dakikalık sınır aşılırsa bekleyip yeniden dener', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => ++n === 1 ? new Response('{}', { status: 429 }) : new Response(JSON.stringify({ matches: [fd('TIMED', 'A', 'B')] })));
   const s = await new FootballDataProvider('k', { load: async () => base() }, 1).load(new Date('2026-12-11'));
   assert.equal(n, 17); assert.match(s.sourceNote, /provided by the Football-Data\.org API/); assert.doesNotMatch(s.sourceNote, /Güncellenemeyen/);
+});
+
+test('kesinleşmemiş saat ve yalnızca haftası bilinen maç doğru işaretlenir', async () => {
+  const s = base();
+  s.fixtures = [
+    { id: 'a', leagueId: 'es.1', season: '2026-27', date: '2026-12-13', kickoff: '2026-12-13T20:00:00.000Z', timing: 'tahmini', homeId: 'of:es:fc-barcelona', awayId: 'of:es:betis' },
+    { id: 'b', leagueId: 'es.1', season: '2026-27', date: '2026-12-13', kickoff: null, timing: 'hafta', homeId: 'of:es:rcd', awayId: 'of:es:betis' },
+  ];
+  // Pazar öğleden sonra: haftası bilinen maç pazartesi oynanabilir, listede kalır.
+  const b = await new FixtureListProvider(() => s, 14).load(new Date('2026-12-13T15:00:00Z'));
+  const ev = Object.fromEntries(b.events.map((e) => [e.home.id, e]));
+  assert.equal(ev['of:es:fc-barcelona']!.timing, 'tahmini'); assert.equal(ev['of:es:fc-barcelona']!.timeConfirmed, false);
+  assert.equal(ev['of:es:rcd']!.timing, 'hafta'); assert.equal(ev['of:es:rcd']!.until, '2026-12-15T00:00:00.000Z');
+  const later = await new FixtureListProvider(() => s, 14).load(new Date('2026-12-15T01:00:00Z'));
+  assert.equal(later.events.length, 0);
 });

@@ -13,7 +13,10 @@ export interface StatsFixture {
   kickoff: string | null;
   homeId: string;
   awayId: string;
+  /** tahmini: saat açıklandı ama kesinleşmedi. hafta: kaynak yalnızca haftanın gününü veriyor; asıl gün ve saat bilinmiyor. */
+  timing?: Timing;
 }
+export type Timing = 'tahmini' | 'hafta';
 export interface StatsMatch extends StatsFixture { hg: number; ag: number;
   /** İlk yarı skoru; kaynakta yoksa tanımsız. */
   ht?: [number, number];
@@ -44,6 +47,9 @@ export interface BulletinEvent {
   country: string;
   kickoff: string;
   timeConfirmed: boolean;
+  timing?: Timing;
+  /** Maçın listeden düşeceği an; yoksa başlama saati. */
+  until?: string;
   home: { id: string; name: string };
   away: { id: string; name: string };
 }

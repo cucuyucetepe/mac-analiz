@@ -6,7 +6,7 @@ import type { BulletinRow } from '../../shared/types';
 import { Center, Chip, DemoTag, Notice, T } from '../components/ui';
 import { getBulletin, useLoad } from '../lib/api';
 import { applyFilter, EMPTY_FILTER, type Filter } from '../lib/filter';
-import { dateTime, dayChip, dayKey, dayTitle, odds, pct, time } from '../lib/format';
+import { dateTime, dayChip, dayKey, dayTitle, kickoffText, odds, pct, time } from '../lib/format';
 import { useTheme } from '../lib/theme';
 
 export default function Bulletin() {
@@ -106,11 +106,11 @@ function Row({ r, hasOdds }: { r: BulletinRow; hasOdds: boolean }) {
   const c = useTheme();
   return (
     <Pressable onPress={() => router.push({ pathname: '/mac/[id]', params: { id: r.id } })} accessibilityRole="button"
-      accessibilityLabel={`${r.home} – ${r.away}, ${r.league}, ${r.timeConfirmed ? time(r.kickoff) : 'saat belli değil'}`}
+      accessibilityLabel={`${r.home} – ${r.away}, ${r.league}, ${kickoffText(r).long}`}
       style={({ pressed }) => [s.row, { backgroundColor: pressed ? c.soft : c.card, borderColor: c.line }]}>
       <View style={s.fill}>
         <T kind="sub" numberOfLines={1}>
-          <T kind="strong" color={c.ink} style={s.time}>{r.timeConfirmed ? time(r.kickoff) : 'Saat yok'}</T>  {r.league}
+          <T kind="strong" color={c.ink} style={s.time}>{kickoffText(r).short}</T>  {r.league}
         </T>
         <T kind="strong" numberOfLines={1}>{r.home}</T>
         <T kind="strong" numberOfLines={1}>{r.away}</T>
