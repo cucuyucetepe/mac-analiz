@@ -6,6 +6,7 @@ import { HistoryIndex, PARAMS, knownAt, predict, scoreMatrixProbs } from '../src
 import { marketProbabilities } from '../../shared/odds.ts';
 import { PredictionStore } from '../src/store.ts';
 import { season } from './helpers.ts';
+import { fitMaher } from '../src/maher.ts';
 
 const M = season('2026-01-01T17:00:00.000Z', 120);
 const at = Date.parse('2026-04-20T00:00:00Z');
@@ -90,4 +91,10 @@ test('maç maç güncellenen puanlar yalnızca o ana dek bilinen sonuçları kul
   // Güçlü takım (a) evinde daha çok gol bekler; hiç oynamamış takım için tahmin yok.
   assert.ok(before.home > before.away);
   assert.equal(r.expected('x.1', 'a', 'yok', at), null);
+});
+
+test('rakip gücüne göre düzeltilmiş güç: güçlü takımın hücumu en yüksek, yediği gol en düşük çıkar', () => {
+  const fit = fitMaher(M.map((m) => ({ m, known: knownAt(m) })), at, 365, 4)!;
+  assert.ok(fit.att.get('a')! > 1 && fit.att.get('a')! > fit.att.get('b')!);
+  for (const t of ['b', 'c', 'd']) assert.ok(fit.def.get('a')! < fit.def.get(t)!); // savunma değeri düşük = az gol yer
 });

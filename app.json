@@ -2,7 +2,7 @@
   "expo": {
     "name": "Maç Analiz",
     "slug": "mac-analiz",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -14,7 +14,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.cuneytyucetepe.macanaliz",
-      "buildNumber": "10",
+      "buildNumber": "12",
       "appleTeamId": "T7BP29JWSP",
       "config": {
         "usesNonExemptEncryption": false

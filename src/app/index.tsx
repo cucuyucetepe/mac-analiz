@@ -64,6 +64,10 @@ export default function Bulletin() {
         ListHeaderComponent={
           <View style={s.listHead}>
             {value.offline || value.data.notice ? <Notice>{value.offline ? `${dateTime(value.data.generatedAt)} tarihli kayıtlı ${value.data.demo ? 'demo' : 'veriler'} gösteriliyor. ` : ''}{value.data.notice}</Notice> : null}
+            <Pressable onPress={() => router.push('/guclu')} accessibilityRole="link" style={({ pressed }) => [s.strong, { backgroundColor: pressed ? c.soft : c.card, borderColor: c.accent }]}>
+              <View style={s.fill}><T kind="strong" color={c.accent}>En güçlü tahminler</T><T kind="sub">Olasılığı en yüksek seçimler ve geçmişte ne kadar tuttukları</T></View>
+              <T kind="title" color={c.accent}>›</T>
+            </Pressable>
             <T kind="sub">{shown.length === rows.length ? `${rows.length} maç` : `${rows.length} maçtan ${shown.length} tanesi`} · Güncelleme: {dateTime(value.data.generatedAt)}</T>
           </View>}
         renderSectionHeader={({ section }) => (
@@ -129,6 +133,7 @@ const s = StyleSheet.create({
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 },
   input: { flex: 1, height: 40, borderRadius: 10, borderWidth: 1, paddingHorizontal: 12, fontSize: 16 },
   days: { flexGrow: 0, flexShrink: 0 }, daysIn: { gap: 8, paddingHorizontal: 16, paddingVertical: 10 },
+  strong: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 12, borderWidth: 1 },
   listHead: { paddingHorizontal: 16, paddingTop: 2, paddingBottom: 6, gap: 8 },
   sec: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 16, paddingVertical: 7, borderBottomWidth: StyleSheet.hairlineWidth },
   oddHead: { width: 50, textAlign: 'center' },

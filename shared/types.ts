@@ -137,4 +137,6 @@ export interface ModelReport {
   /** Hazır kuponların geriye dönük sınaması. */
   coupons?: { from: string; to: string; rows: { style: string; legs: number; n: number; hit: number; expected: number }[] } | null;
   live: { pending: number; rows: { market: MarketId; n: number; brier: number }[] };
+  /** Tahmin başına olasılık dilimi (alt sınır, yüzde) -> [dilim, maç, tutan]. */
+  hits?: { from: string; to: string; hits: Record<string, [number, number, number][]> } | null;
 }

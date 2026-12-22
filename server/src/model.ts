@@ -1,3 +1,4 @@
+import { fitMaher, type MaherFit } from './maher.ts';
 import type { MarketId, Probs } from '../../shared/types.ts';
 import { PICKS } from '../../shared/picks.ts';
 import type { StatsMatch } from './providers/types.ts';
@@ -5,7 +6,7 @@ import { pickBase, pickProbs, type PickBase } from './picks.ts';
 import { DAY } from './time.ts';
 import { CALIBRATION, calibrate, type Calibration } from './calibration.ts';
 
-export const MODEL_VERSION = 'gol-1.2.0';
+export const MODEL_VERSION = 'gol-1.3.0';
 
 export interface ModelParams {
   halfLifeDays: number; // maçın ağırlığının yarılanma süresi
@@ -19,11 +20,14 @@ export interface ModelParams {
   onlineShrink: number; // 40 günden uzun aradan sonra puanların korunan payı
   onlinePromo: number; // bir lig basamağının log-gol farkı
   onlineMix: number; // beklenen golde maç maç güncellenen puanların payı
+  maherMix: number; // beklenen golde rakip gücüne göre düzeltilmiş gücün payı
+  maherHalfLife: number;
+  maherPrior: number; // ortalamaya çeken sanal maç sayısı
 }
 // 2023-24 ve 2024-25 sezonlarında seçildi; 2025-26 sonrası yalnızca ölçüm için (scripts/backtest.ts).
-// online*: 2023-07 – 2025-06'da seçildi (2025-26'da MS Brier 0.6005 -> 0.5985, kalibrasyon öncesi).
+// online*, maher*: 2023-07 – 2025-06'da seçildi. Kalibrasyon öncesi 2025-26 MS Brier: 0.6005 -> 0.5985 -> 0.5981.
 export const PARAMS: ModelParams = { halfLifeDays: 365, priorMatches: 8, venueWeight: 0.3, formExponent: 0.1, h2hCap: 0.05, rho: -0.06, goalBlend: 0.75,
-  onlineK: 0.025, onlineShrink: 0.9, onlinePromo: 0.3, onlineMix: 0.5 };
+  onlineK: 0.025, onlineShrink: 0.9, onlinePromo: 0.3, onlineMix: 0.5, maherMix: 0.5, maherHalfLife: 365, maherPrior: 4 };
 
 export const MIN_TEAM = 6;
 export const MIN_VENUE = 3;
@@ -103,6 +107,7 @@ export class HistoryIndex {
   private readonly avgCache = new Map<string, LeagueAvg | null>();
   private readonly sorted: { m: StatsMatch; known: number }[];
   private readonly online = new Map<string, OnlineRatings>();
+  private readonly maherCache = new Map<string, MaherFit | null>();
 
   constructor(matches: StatsMatch[]) {
     const sorted = matches.map((m) => ({ m, known: knownAt(m) })).sort((a, b) => a.known - b.known);
@@ -125,6 +130,16 @@ export class HistoryIndex {
     let r = this.online.get(key);
     if (!r) { r = new OnlineRatings(this.sorted, p); this.online.set(key, r); }
     return r;
+  }
+  /** Lig başına günde bir kez çözülür. */
+  maher(leagueId: string, at: number, p: ModelParams): MaherFit | null {
+    const day = Math.floor(at / DAY) * DAY;
+    const key = `${leagueId}|${day}|${p.maherHalfLife}|${p.maherPrior}`;
+    if (!this.maherCache.has(key)) {
+      const rows = (this.byLeague.get(leagueId) ?? []).filter((r) => r.known <= day && r.known > day - WINDOW);
+      this.maherCache.set(key, fitMaher(rows, day, p.maherHalfLife, p.maherPrior));
+    }
+    return this.maherCache.get(key)!;
   }
   h2h(a: string, b: string, at: number): Entry[] {
     return this.team(a, at).filter((e) => (e.home ? e.m.awayId : e.m.homeId) === b);
@@ -242,6 +257,12 @@ export function predict(idx: HistoryIndex, q: { leagueId: string; homeId: string
   if (on) {
     lh = Math.min(5, Math.max(0.2, lh ** (1 - p.onlineMix) * on.home ** p.onlineMix));
     la = Math.min(5, Math.max(0.2, la ** (1 - p.onlineMix) * on.away ** p.onlineMix));
+  }
+  const fit = p.maherMix > 0 ? idx.maher(q.leagueId, at, p) : null;
+  if (fit && (fit.n.get(q.homeId) ?? 0) >= MIN_TEAM && (fit.n.get(q.awayId) ?? 0) >= MIN_TEAM) {
+    const mh = fit.mh * fit.att.get(q.homeId)! * fit.def.get(q.awayId)!, ma = fit.ma * fit.att.get(q.awayId)! * fit.def.get(q.homeId)!;
+    lh = Math.min(5, Math.max(0.2, lh ** (1 - p.maherMix) * mh ** p.maherMix));
+    la = Math.min(5, Math.max(0.2, la ** (1 - p.maherMix) * ma ** p.maherMix));
   }
 
   const probs = scoreMatrixProbs(lh, la, p.rho);

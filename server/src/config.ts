@@ -39,6 +39,8 @@ export async function buildService(dbFile = path.join(DATA, 'tahminler.sqlite'),
   const report = existsSync(reportFile) ? JSON.parse(readFileSync(reportFile, 'utf8')) : null;
   const couponFile = path.join(DATA, 'kupon-karnesi.json');
   if (report && existsSync(couponFile)) report.coupons = JSON.parse(readFileSync(couponFile, 'utf8'));
+  const hitFile = path.join(DATA, 'isabet.json');
+  if (report && existsSync(hitFile)) report.hits = JSON.parse(readFileSync(hitFile, 'utf8'));
   const service = new AnalysisService(buildProviders(), store, report);
   await service.refreshStats(now);
   await service.refreshBulletin(now);
